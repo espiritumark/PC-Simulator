@@ -44,3 +44,9 @@ The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline)
 - **Remove tool ↩️** to take out any part (after unscrewing, unplugging and unlocking) so it can be replaced or a step redone.
 - **CPU socket lever** and **RAM clips** must be locked (the cooler needs a locked CPU). RAM sticks are now thin and stand up from the board.
 - **Screws are clicked one at a time**, several clicks each; **thermal paste** can now be applied (empty placeholders no longer block taps).
+
+## v5 additions
+- HDMI cable is now two-ended: plug it into the PC's video port, then drag its other end to the monitor's HDMI port.
+- Thermal paste is applied by press-and-hold; the amount matters (too little or too much fails the self test) and can be wiped off.
+- Case fans (front intake / rear exhaust), keyboard and mouse are parts. PSU fan direction is drawn on the PSU (up/down) with an airflow arrow and floor vents.
+- The 3D camera can orbit freely and pan (right-drag or two fingers).

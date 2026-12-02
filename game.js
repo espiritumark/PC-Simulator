@@ -15,7 +15,7 @@ const TOOL_TIPS = {
   hand: 'Hand: tap parts to inspect them. Drag parts from the tray onto the case.',
   screw: 'Screwdriver: click each screw (the round dots) to turn it, one turn per click. Tap 🪛 again to switch tighten / loosen.',
   remove: 'Remove: tap an installed part or cable to take it out. First unscrew it, unplug it and release its lever or clips.',
-  paste: 'Thermal paste: tap the CPU (before the cooler goes on).',
+  paste: 'Thermal paste: press and HOLD on the CPU to squeeze paste out. Stop when the gauge is in the green zone (a pea-sized dot): too little or too much both overheat the CPU.',
   rotate: 'Rotate: tap the PSU to flip which way its fan faces.'
 };
 
@@ -95,6 +95,15 @@ function drawPart(p, w, h, ico) {
       else if (pw === 'partial') g += txt(w / 2, h * .4, h * .12, 'NO SIGNAL', '#f87171');
       return g + `<rect x="${w * .43}" y="${h * .77}" width="${w * .14}" height="${h * .1}" fill="#475569"/><rect x="${w * .3}" y="${h * .87}" width="${w * .4}" height="${h * .07}" rx="2" fill="#64748b"/>` + (ico ? txt(w / 2, h * .4, h * .2, 'MON', '#64748b') : '');
     }
+    case 'fan':
+      return `<rect width="${w}" height="${h}" rx="9" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/>` + fan(w / 2, h / 2, m * .4) +
+        [[6, 6], [w - 6, 6], [6, h - 6], [w - 6, h - 6]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#475569"/>`).join('') + txt(w / 2, h - 2, 7, p.sub, '#94a3b8');
+    case 'kbd':
+      return `<rect width="${w}" height="${h}" rx="4" fill="#111827" stroke="#64748b" stroke-width="1.5"/>` +
+        [0, 1, 2].map(r => [...Array(12).keys()].map(c => `<rect x="${4 + c * (w - 8) / 12}" y="${4 + r * (h - 8) / 3.2}" width="${(w - 8) / 12 - 1.5}" height="${(h - 8) / 3.2 - 2}" rx="1" fill="#334155"/>`).join('')).join('') +
+        `<rect x="${w * .25}" y="${h - 12}" width="${w * .5}" height="7" rx="1" fill="#334155"/>`;
+    case 'mouse':
+      return `<rect width="${w}" height="${h}" rx="${w * .45}" fill="#1f2937" stroke="#94a3b8" stroke-width="1.5"/><path d="M${w / 2} 2V${h * .42}M3 ${h * .42}H${w - 3}" stroke="#64748b" stroke-width="1.5"/><rect x="${w / 2 - 2}" y="${h * .12}" width="4" height="${h * .16}" rx="2" fill="#38bdf8"/>`;
     case 'atx': case 'cpuPwr': case 'pcie': case 'sataCable': case 'video': case 'pcCord': case 'monCord': {
       const col = p.cat === 'video' ? '#a3e635' : CABLE_COL[p.cat];
       return `<rect width="${w}" height="${h}" rx="3" fill="${col}" stroke="#0f172a" stroke-width="1.5"/>` +
@@ -112,14 +121,14 @@ const iconSvg = pid => {
   const [w, h] = natural(p.cat); return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" preserveAspectRatio="xMidYMid meet">${drawPart(p, w, h, true)}</svg>`; };
 
 /* ---------------- state ---------------- */
-const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, orient: S.orient, mains: S.mains, locks: S.locks });
+const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, paste: S.paste, vplug: S.vplug, orient: S.orient, mains: S.mains, locks: S.locks });
 function startLevel(id) {
   const L = LEVELS.find(l => l.id === id), su = L.setup();
   clearInterval(timerH); clearTimeout(finishT);
   S = { L, slots: { ...(su.pre || {}) }, inv: [...(su.pool || [])], sel: null, info: null, strap: !!L.strapOn, strapWarned: false, mistakes: 0, hints: 0,
         t0: Date.now(), booted: false, power: 'off', done: false, lastDiag: null, tool: 'hand', screwDir: 'in' };
   const c = fullCtx(S.slots); if (su.patch) su.patch(c);
-  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, orient: c.orient, mains: c.mains, locks: c.locks, turns: {} });
+  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, paste: c.paste, vplug: c.vplug, orient: c.orient, mains: c.mains, locks: c.locks, turns: {} });
   Object.keys(SCREWS).forEach(k => { if (S.slots[k]) S.turns[k] = Array.from({ length: SCREWS[k] }, (_, i) => i < (S.screws[k] || 0) ? TURNS : 0); });
   if (L.mode === 'teardown') { S.power = 'on'; S.booted = true; }
   timerH = setInterval(hud, 1000);
@@ -149,7 +158,7 @@ function say(msg, kind = '') { statusEl.textContent = msg; statusEl.className = 
 function mistake(msg, count = true) { if (count && S.L.mode !== 'sandbox') S.mistakes++; say('✖ ' + msg, 'bad'); sfx.bad(); hud(); }
 const wrong = msg => mistake(msg, false);
 const touch = () => { S.power = 'off'; S.booted = false; };
-const INTERNAL = cat => !['monitor', 'video', 'pcCord', 'monCord'].includes(cat);
+const INTERNAL = cat => !['monitor', 'video', 'pcCord', 'monCord', 'kbd', 'mouse'].includes(cat);
 function live(cat) {
   if (S.L.mode === 'sandbox' || !(S.slots.pcCord && S.mains.pcCord) || !INTERNAL(cat)) return false;
   mistake(S.power !== 'off' ? '⚠ Danger! The PC is switched ON and plugged in. Press POWER OFF, then unplug the power cord from the wall socket before touching anything inside.' :
@@ -168,8 +177,9 @@ function guideSteps() {
     if (SCREWS[id]) st.push({ text: `Screw the ${nm} down: pick the 🪛 screwdriver and tap it until all ${SCREWS[id]} screws are tight.`, tool: 'screw', done: () => (S.screws[id] || 0) >= SCREWS[id], skip: () => !S.slots[id] });
     if (id === 'cpu') st.push({ text: 'Lock the CPU: tap the glowing lever to press it down.', lock: 'cpu', done: () => !!S.locks.cpu, skip: () => !S.slots.cpu });
     if (id === 'ram1' || id === 'ram2') st.push({ text: 'Click the RAM clips shut: tap the glowing clips on the stick.', lock: id, done: () => !!S.locks[id], skip: () => !S.slots[id] });
-    if (id === 'cpu') st.push({ text: 'Apply thermal paste: pick the 🧴 tool and tap the CPU.', tool: 'paste', done: () => S.pasted, skip: () => !S.slots.cpu });
+    if (id === 'cpu') st.push({ text: 'Apply thermal paste: pick the 🧴 tool, then press and HOLD on the CPU until the gauge reaches the green zone (a pea-sized dot).', tool: 'paste', done: () => (S.paste || 0) >= PASTE_MIN && S.paste <= PASTE_MAX, skip: () => !S.slots.cpu });
     if (PORT_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing port on the PSU (drag the cable end to the port).`, port: id, done: () => !!S.plugs[id], skip: () => !S.slots[id] });
+    if (VIDEO_SLOTS.includes(id)) st.push({ text: 'Plug the other end of the HDMI cable into the glowing HDMI port on the monitor (drag it there).', port: 'vport', done: () => !!S.vplug[id], skip: () => !S.slots[id] });
     if (WALL_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing wall socket (drag it there).`, port: 'outlet', done: () => !!S.mains[id], skip: () => !S.slots[id] });
   });
   return st;
@@ -180,6 +190,7 @@ const nextStep = () => S.L.guided ? guideSteps().find(s => !s.done() && !(s.skip
 function isHot(id) {
   if (id.startsWith('port:')) { const k = id.slice(5); return !!S.slots[k] && !S.plugs[k]; }
   if (id.startsWith('lock:')) { const k = id.slice(5); return !!S.slots[k] && !S.locks[k]; }
+  if (id.startsWith('vport:')) { const k = id.slice(6); return !!S.slots[k] && !S.vplug[k]; }
   if (id.startsWith('outlet:')) { const k = id.slice(7); return !!S.slots[k] && !S.mains[k]; }
   const sel = S.sel && PARTS[S.sel];
   if (sel && sel.cat === SLOTS[id].cat && !S.slots[id]) return true;
@@ -227,7 +238,7 @@ function renderBoard() {
       });
     });
   }
-  if (sl.cpu && S.pasted && !sl.cooler) { const [x, y] = ctr(slotRect('cpu', sl)); h += `<circle cx="${x}" cy="${y}" r="13" fill="#e2e8f0" opacity=".85" pointer-events="none"/>`; }
+  if (sl.cpu && S.paste > 0 && !sl.cooler) { const [x, y] = ctr(slotRect('cpu', sl)), z = S.paste < PASTE_MIN ? '#e2e8f0' : S.paste <= PASTE_MAX ? '#bbf7d0' : '#fca5a5'; h += `<circle cx="${x}" cy="${y}" r="${(3 + S.paste * .17).toFixed(1)}" fill="${z}" opacity=".9" pointer-events="none"/>`; }
   Object.keys(SCREWS).forEach(id => {
     if (!sl[id]) return;
     screwPts(id, slotRect(id, sl)).slice(0, SCREWS[id]).forEach(([x, y], i) => {
@@ -243,11 +254,16 @@ function renderBoard() {
     h += `<rect class="port ${S.plugs[k] ? 'plugged' : 'hot'}" data-slot="port:${k}" x="${pr.x}" y="${pr.y}" width="${pr.w}" height="${pr.h}" rx="3" style="${S.plugs[k] ? 'fill:' + CABLE_COL[k] : ''}"/>` +
       `<text class="slbl" x="${px}" y="${py + 3}" style="font-size:8px;${S.plugs[k] ? 'fill:#0f172a' : ''}">${SLOTS[k].label}</text>`;
   });
-  ['videoGpu', 'videoMobo'].forEach(k => {
-    if (!sl[k] || !sl.monitor) return;
-    const [cx, cy] = ctr(slotRect(k, sl)), m = slotRect('monitor', sl);
-    h += `<path d="M${cx} ${cy} C${cx - 20} ${cy + 130} ${m.x - 40} ${m.y + m.h + 60} ${m.x + m.w / 2} ${m.y + m.h}" stroke="${CABLE_COL[k]}" stroke-width="4" fill="none" opacity=".85" pointer-events="none"/>`;
-  });
+  if (sl.monitor) {
+    const vk = VIDEO_SLOTS.find(k => sl[k]), vp = vportRect(), [vx, vy] = ctr(vp), vpl = vk && S.vplug[vk];
+    if (vk) {
+      const [cx, cy] = ctr(slotRect(vk, sl));
+      h += `<path d="${vpl ? `M${cx} ${cy} C${cx - 20} ${cy + 150} ${vx - 160} ${vy + 80} ${vx} ${vy}` : `M${cx} ${cy} q-6 24 -16 34`}" stroke="${CABLE_COL[vk]}" stroke-width="4" fill="none" opacity=".85" pointer-events="none"/>`;
+      if (!vpl) h += `<g data-slot="${vk}"><rect x="${cx - 34}" y="${cy + 26}" width="26" height="14" rx="3" fill="#a3e635" stroke="#f59e0b" stroke-width="2"/><rect x="${cx - 30}" y="${cy + 40}" width="18" height="4" fill="#65a30d"/></g>`;
+    }
+    h += `<rect class="port ${vpl ? 'plugged' : vk ? 'hot' : ''}" ${vk ? `data-slot="vport:${vk}"` : ''} x="${vp.x}" y="${vp.y}" width="${vp.w}" height="${vp.h}" rx="4" style="${vpl ? 'fill:#a3e635' : ''}"/>` +
+      `<text class="slbl" x="${vx}" y="${vy + 3}" style="font-size:9px;${vpl ? 'fill:#0f172a' : ''}" pointer-events="none">HDMI</text>`;
+  }
   const op = OUTLET_PANEL;
   h += `<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="8" fill="#e2e8f0" opacity=".1" stroke="#64748b" stroke-dasharray="4 4" pointer-events="none"/>` + txt(op.x + op.w / 2, op.y - 5, 10, 'WALL SOCKET (outside the PC)', '#94a3b8', 'pointer-events="none"');
   WALL_SLOTS.forEach(c => {
@@ -299,10 +315,11 @@ function renderSide() {
   if (i.slot) {
     if (SCREWS[i.slot]) extra += `<p>🔩 Screws: <b>${S.screws[i.slot] || 0} / ${SCREWS[i.slot]}</b></p>`;
     if (PORT_SLOTS.includes(i.slot)) extra += `<p>🔌 PSU end: <b>${S.plugs[i.slot] ? 'plugged in' : 'NOT plugged in'}</b></p>`;
+    if (VIDEO_SLOTS.includes(i.slot)) extra += `<p>🖥 Monitor end: <b>${S.vplug[i.slot] ? 'plugged in' : 'NOT plugged in'}</b></p>`;
     if (WALL_SLOTS.includes(i.slot)) extra += `<p>🔌 Wall socket: <b>${S.mains[i.slot] ? 'plugged in' : 'NOT plugged in'}</b></p>`;
     if (LOCKS.includes(i.slot)) extra += `<button class="btn alt" data-act="lock" data-k="${i.slot}">${S.locks[i.slot] ? '🔓 ' + (i.slot === 'cpu' ? 'Lift lever (unlock)' : 'Open clips (unlock)') : '🔒 ' + (i.slot === 'cpu' ? 'Lock lever' : 'Close clips (lock)')}</button> `;
     if (i.slot === 'psu') extra += `<p>🌀 Fan faces: <b>${S.orient.psu}</b></p>`;
-    if (i.slot === 'cpu') extra += `<p>🧴 Thermal paste: <b>${S.pasted ? 'applied' : 'none'}</b></p>`;
+    if (i.slot === 'cpu') extra += `<p>🧴 Thermal paste: <b>${S.paste > 0 ? S.paste + '% - ' + (S.paste < PASTE_MIN ? 'too little' : S.paste <= PASTE_MAX ? 'just right' : 'too much') : 'none'}</b></p>` + (S.paste > 0 && !S.slots.cooler ? `<button class="btn alt" data-act="wipe">🧽 Wipe off paste</button> ` : '');
   }
   $('#info').innerHTML = `<p><b>${p.name}</b><br><span class="muted">${p.sub}</span></p><p>${p.info}</p>${extra}` +
     (i.slot && i.slot !== 'case' ? `<button class="btn alt" data-act="remove" data-slot="${i.slot}">Remove from case</button>` : '');
@@ -330,12 +347,13 @@ function tryPlace(pid, sid) {
   S.slots[sid] = pid; S.inv = S.inv.filter(x => x !== pid); S.sel = null; touch();
   if (SCREWS[sid]) { S.screws[sid] = 0; S.turns[sid] = Array(SCREWS[sid]).fill(0); }
   if (WALL_SLOTS.includes(sid)) S.mains[sid] = false;
+  if (VIDEO_SLOTS.includes(sid)) S.vplug[sid] = false;
   if (PORT_SLOTS.includes(sid)) S.plugs[sid] = false;
-  if (cat === 'cpu') { S.pasted = false; S.locks.cpu = false; }
+  if (cat === 'cpu') { S.pasted = false; S.paste = 0; S.locks.cpu = false; }
   if (cat === 'ram') S.locks[sid] = false;
   if (cat === 'psu') S.orient.psu = 'down';
   sfx.click();
-  say(`✔ ${PARTS[pid].name} installed.` + (SCREWS[sid] ? ' Now fasten it: choose 🪛 and HOLD it on the part until every screw is tight.' : '') + (PORT_SLOTS.includes(sid) ? ' Now drag its other end to the glowing PSU port.' : '') + (WALL_SLOTS.includes(sid) ? ' Now drag its other end to the glowing wall socket.' : '') +
+  say(`✔ ${PARTS[pid].name} installed.` + (SCREWS[sid] ? ' Now fasten it: choose 🪛 and HOLD it on the part until every screw is tight.' : '') + (PORT_SLOTS.includes(sid) ? ' Now drag its other end to the glowing PSU port.' : '') + (WALL_SLOTS.includes(sid) ? ' Now drag its other end to the glowing wall socket.' : '') + (VIDEO_SLOTS.includes(sid) ? ' Now drag its other end to the glowing HDMI port on the monitor.' : '') +
     (cat === 'cpu' ? ' Now press the socket lever down to lock it (tap the lever), then add thermal paste.' : '') + (cat === 'ram' ? ' Now press the clips shut (tap the clips).' : '') + (cat === 'psu' && psuNeed(S.slots) === 'up' ? ' This case needs the PSU fan facing UP: use the 🔄 tool.' : '') +
     (cat === 'video' ? (sid === 'videoGpu' ? ' Good: the card outputs the picture.' : ' Using the motherboard port.') : ''), 'good');
   setInfo(pid, sid); refresh();
@@ -349,9 +367,10 @@ function tryRemove(sid) {
   if ((S.screws[sid] || 0) > 0 || (S.turns[sid] || []).some(v => v > 0)) { mistake('Unscrew it first: the screwdriver is now set to "Loosen" - hold it on the part until every screw is out.'); S.tool = 'screw'; S.screwDir = 'out'; renderTools(); return; }
   if (S.plugs[sid]) { mistake('Unplug the PSU end first: drag the cable end away, or tap its port on the PSU.'); return; }
   if (S.mains[sid]) { mistake('Unplug it from the wall socket first.'); return; }
+  if (S.vplug[sid]) { mistake('Unplug the other end from the monitor first: drag the cable away from the HDMI port, or tap the port.'); return; }
   if (S.locks[sid]) { mistake(sid === 'cpu' ? 'Lift the socket lever first (tap the lever) so the CPU is released.' : 'Open the RAM clips first (tap the clips) so the stick is released.'); return; }
-  const pid = S.slots[sid]; delete S.slots[sid]; delete S.screws[sid]; delete S.turns[sid]; delete S.plugs[sid]; delete S.mains[sid]; delete S.locks[sid]; S.inv.push(pid); touch(); S.info = null;
-  if (sid === 'cpu') S.pasted = false;
+  const pid = S.slots[sid]; delete S.slots[sid]; delete S.screws[sid]; delete S.turns[sid]; delete S.plugs[sid]; delete S.mains[sid]; delete S.vplug[sid]; delete S.locks[sid]; S.inv.push(pid); touch(); S.info = null;
+  if (sid === 'cpu') { S.pasted = false; S.paste = 0; }
   sfx.click(); say(`Removed ${PARTS[pid].name}.`, 'good'); refresh(); side.classList.remove('open');
   if (S.L.mode === 'teardown' && S.L.req(S.slots, S).every(r => r.ok)) finish();
 }
@@ -416,15 +435,47 @@ function tapOutlet(c) {
     `Unplugged the ${CATS[c]} from the wall.` + (c === 'pcCord' ? ' Now it is safe to open the PC.' : ''), 'good');
   setInfo(S.slots[c], c); refresh();
 }
-function tapPaste(id) {
-  if (id !== 'cpu') return wrong('Thermal paste goes on the CPU only.');
-  if (live('x')) return;
-  if (S.slots.cooler) return wrong('Remove the cooler first - paste goes between the CPU and the cooler.');
+function tapVport(k) {
+  if (!S.slots[k]) return;
+  S.vplug[k] = !S.vplug[k]; touch(); sfx.click();
+  say(S.vplug[k] ? '🖥 HDMI cable plugged into the monitor.' : 'Unplugged the HDMI cable from the monitor.', 'good'); setInfo(S.slots[k], k); refresh();
+}
+let pasteHold = null;
+function pasteBegin(id) {
+  if (id === 'cooler' && !S.slots.cooler) id = 'cpu';
+  if (id !== 'cpu' || !S.slots.cpu) { wrong('Thermal paste goes on the CPU only.'); return false; }
+  if (live('x')) return false;
+  if (S.slots.cooler) { wrong('Remove the cooler first - paste goes between the CPU and the cooler.'); return false; }
+  if (!strapOK()) return false;
+  if (!S.locks.cpu) { wrong('Lock the CPU first: press the socket lever down, then apply the paste.'); return false; }
+  if (S.paste >= 100) { wrong('That is far too much paste. Wipe it off (select the CPU, then 🧽 Wipe off paste) and start again.'); return false; }
+  S.pasted = true; touch(); pasteTick();
+  pasteHold = setInterval(pasteTick, 110);
+  return true;
+}
+function pasteTick() {
+  S.paste = Math.min(100, (S.paste || 0) + 4); S.pasted = true;
+  const ok = S.paste >= PASTE_MIN && S.paste <= PASTE_MAX, bar = '█'.repeat(Math.round(S.paste / 5)) + '░'.repeat(20 - Math.round(S.paste / 5));
+  tone(260 + S.paste * 3, .03, 'sine', 0, .025);
+  say(`🧴 [${bar}] ${S.paste}% - ${S.paste < PASTE_MIN ? 'keep holding...' : ok ? 'GOOD, a pea-sized dot. Release now!' : 'TOO MUCH! Release and wipe it off.'}`, ok ? 'good' : S.paste > PASTE_MAX ? 'bad' : '');
+  renderBoard();
+  if (S.paste >= 100) pasteEnd();
+}
+function pasteEnd() {
+  if (!pasteHold) return;
+  clearInterval(pasteHold); pasteHold = null;
+  const v = S.paste;
+  if (v < PASTE_MIN) say(`🧴 Only ${v}% - that is too little and would leave air gaps. Hold the paste tool on the CPU a bit longer (or wipe and redo).`, 'bad');
+  else if (v > PASTE_MAX) mistake(`Too much paste (${v}%): it would ooze out and insulate the CPU. Wipe it off (select the CPU, then 🧽) and apply a pea-sized amount.`);
+  else { sfx.click(); say(`🧴 Perfect: ${v}% - a pea-sized dot. Now fit the cooler.`, 'good'); }
+  setInfo(S.slots.cpu, 'cpu'); refresh();
+}
+window.addEventListener('pointerup', pasteEnd); window.addEventListener('pointercancel', pasteEnd);
+function wipePaste() {
+  if (S.slots.cooler) return mistake('Remove the cooler first.');
   if (live('x')) return;
   if (!strapOK()) return;
-  if (!S.locks.cpu) return wrong('Lock the CPU first: press the socket lever down, then apply the paste.');
-  if (S.pasted) return say('The CPU already has thermal paste.');
-  S.pasted = true; touch(); sfx.click(); say('🧴 Thermal paste applied. Now fit the cooler.', 'good'); setInfo(S.slots.cpu, 'cpu'); refresh();
+  S.paste = 0; S.pasted = false; touch(); sfx.click(); say('🧽 Wiped the old paste off the CPU with a lint-free cloth.', 'good'); setInfo(S.slots.cpu, 'cpu'); refresh();
 }
 function tapRotate(id) {
   if (id !== 'psu') return wrong('Only the power supply can be flipped.');
@@ -454,6 +505,7 @@ function onSlotTap(id) {
   if (!S || S.done) return;
   if (id && id.startsWith('port:')) return tapPort(id.slice(5));
   if (id && id.startsWith('outlet:')) return tapOutlet(id.slice(7));
+  if (id && id.startsWith('vport:')) return tapVport(id.slice(6));
   if (id && id.startsWith('lock:')) return toggleLock(id.slice(5));
   if (S.tool === 'paste' && id === 'cooler' && !S.slots.cooler) id = 'cpu';
   if (S.sel) {
@@ -465,7 +517,7 @@ function onSlotTap(id) {
   if (!id || !S.slots[id]) return;
   if (S.tool === 'screw') return;
   if (S.tool === 'remove') return tryRemove(id);
-  if (S.tool === 'paste') return tapPaste(id);
+  if (S.tool === 'paste') return;                          // paste is applied by holding (pointerdown)
   if (S.tool === 'rotate') return tapRotate(id);
   setInfo(S.slots[id], id); renderBoard(); side.classList.add('open');
 }
@@ -479,6 +531,7 @@ document.addEventListener('click', e => {
   else if (act === 'close') modal.hidden = true;
   else if (act === 'closeMenu') menu.hidden = true;
   else if (act === 'lock') toggleLock(a.dataset.k);
+  else if (act === 'wipe') wipePaste();
   else if (act === 'saveCard') Teacher.saveCard(lastEntry);
   else if (act === 'copyCard') Teacher.copyCard(lastEntry);
   else if (act === 'profile') Teacher.openProfile(() => showMenu());
@@ -564,8 +617,10 @@ function wireInfo(id) {
   if (!id) return null;
   if (id.startsWith('port:')) return { side: 'psu', k: id.slice(5) };
   if (id.startsWith('outlet:')) return { side: 'wall', k: id.slice(7) };
+  if (id.startsWith('vport:')) return { side: 'monitor', k: id.slice(6) };
   if (S.slots[id] && PORT_SLOTS.includes(id)) return { side: 'cable', k: id, kind: 'psu' };
   if (S.slots[id] && WALL_SLOTS.includes(id)) return { side: 'cable', k: id, kind: 'wall' };
+  if (S.slots[id] && VIDEO_SLOTS.includes(id)) return { side: 'cable', k: id, kind: 'monitor' };
   return null;
 }
 const wireOK = (a, b) => !!(a && b && a.k === b.k && ((a.side === 'cable' && a.kind === b.side) || (b.side === 'cable' && b.kind === a.side)));
@@ -586,6 +641,7 @@ function onDown(id, e) {
     if (id && S.slots[id] && SCREWS[id]) say('Click right on one of the screws (the small round dots).');
     return false;
   }
+  if (S.tool === 'paste') { const tid = id === 'cooler' && !S.slots.cooler ? 'cpu' : id; if (!tid) return false; return pasteBegin(tid) || true; }
   if (S.tool !== 'hand') return false;
   const w = wireInfo(id); if (!w) return false;
   const c = elCenter(id); if (!c) return false;
@@ -609,13 +665,14 @@ function endWire(e) {
   if (wireOK(w.w, b)) {
     const k = w.w.k, kind = w.w.side === 'cable' ? w.w.kind : w.w.side;
     if (kind === 'psu') { if (S.plugs[k]) say('That cable is already plugged into the PSU.'); else plugPsu(k); }
+    else if (kind === 'monitor') { if (S.vplug[k]) say('That cable is already plugged into the monitor.'); else tapVport(k); }
     else { if (S.mains[k]) say('That cable is already in the wall socket.'); else tapOutlet(k); }
   } else if (b) wrong('That is not the right socket for this cable. Each cable only fits its own port.');
   else say('Dropped in mid-air. Drag the cable end onto its glowing socket.');
 }
 board.addEventListener('pointerdown', e => { const el = e.target.closest('[data-slot]'); if (onDown(el && el.dataset.slot, e)) e.preventDefault(); });
 View3D.onDown = onDown;
-View3D.filter = id => S.sel ? true : !!(S.slots[id] || /^(port|outlet|lock):/.test(id));
+View3D.filter = id => S.sel ? true : !!(S.slots[id] || /^(port|outlet|lock|vport):/.test(id));
 window.addEventListener('pointerup', e => endWire(e));
 window.addEventListener('pointercancel', e => endWire(e));
 
@@ -752,7 +809,7 @@ const HELP = [
   { t: '🎯 Your mission', h: '<p>Build a working PC, repair broken ones and take them apart safely - just like a real technician.</p><ul><li>Every level has a <b>mission list</b> on the right.</li><li>Press <b>⏻ POWER ON</b> to test your PC. A self-test tells you what is wrong.</li><li>Earn <b>⭐ stars</b>, XP and badges. Mistakes and hints cost points.</li></ul>' },
   { t: '🖱️ Moving parts', h: '<ul><li><b>Drag</b> a part from the tray and line it up with a <b>glowing slot</b>. The device snaps in when it is close. Wrong slot = refused.</li><li>Or <b>tap</b> a part, then tap its glowing slot.</li><li><b>Drag the background</b> to turn the 3D case, scroll or pinch to zoom, 🎥 resets the camera.</li><li><b>Tap an installed part</b> to read about it. Use <b>Remove from case</b> to take it out.</li></ul>' },
   { t: '⚡ Safety first', h: '<ul><li>🧤 Put on the <b>anti-static strap</b> before touching parts.</li><li>⏻ Press <b>POWER OFF</b>, then <b>unplug the PC from the wall socket</b> before you open or change anything inside.</li><li>Plug it back in only at the end, then power on.</li></ul>' },
-  { t: '🪛 Tools', h: '<ul><li><b>Screwdriver:</b> <u>click each screw</u> (the round dots). Every screw needs several clicks to get tight - watch the ring fill. Tap 🪛 again to switch <b>Tighten / Loosen</b>. Loosen all screws to remove a part.</li><li><b>Remove ↩️:</b> tap an installed part to take it out so you can swap it or redo a step.</li><li><b>Thermal paste 🧴:</b> tap the CPU before fitting the cooler.</li><li><b>Flip PSU 🔄:</b> turns the PSU fan up or down - match what the case needs.</li><li><b>Hand 🖐️:</b> inspect parts, drag cables, press the CPU lever and RAM clips.</li><li><b>CPU lever 🔒:</b> lift it, seat the CPU, then press it down to lock. <b>RAM clips:</b> press them shut so the stick is seated.</li></ul>' },
+  { t: '🪛 Tools', h: '<ul><li><b>Screwdriver:</b> <u>click each screw</u> (the round dots). Every screw needs several clicks to get tight - watch the ring fill. Tap 🪛 again to switch <b>Tighten / Loosen</b>. Loosen all screws to remove a part.</li><li><b>Remove ↩️:</b> tap an installed part to take it out so you can swap it or redo a step.</li><li><b>Thermal paste 🧴:</b> lock the CPU lever, then press and HOLD on the CPU. Release in the green zone (a pea-sized dot): too little or too much overheats the PC. The 🧽 button wipes it off.</li><li><b>Flip PSU 🔄:</b> turns the PSU fan up or down - match what the case needs.</li><li><b>Hand 🖐️:</b> inspect parts, drag cables, press the CPU lever and RAM clips.</li><li><b>CPU lever 🔒:</b> lift it, seat the CPU, then press it down to lock. <b>RAM clips:</b> press them shut so the stick is seated.</li></ul>' },
   { t: '🔌 Cables', h: '<ul><li>Install a cable on its device, then <b>drag its other end</b> to the glowing port on the PSU.</li><li>PC and monitor power cords: drag them to the <b>wall socket</b>.</li><li>HDMI: plug into the <b>graphics card</b> if there is one, otherwise the motherboard.</li><li>A cable plugged in at only one end does nothing!</li></ul>' },
   { t: '🩺 Reading problems', h: '<ul><li><b>Nothing happens</b> = no power (cord, wall socket, PSU, 24-pin).</li><li><b>Fans spin but "NO SIGNAL"</b> = power is fine, check CPU, RAM, graphics, monitor cable.</li><li><b>Everything works</b> = lights on, fans spinning, desktop on the monitor 🎉</li><li>Stuck? 💡 gives a hint (costs 100 points).</li></ul>' }
 ];

@@ -2,8 +2,8 @@
 (() => {
 'use strict';
 const U = 40, wx = x => (x - 400) / U, wy = y => (300 - y) / U;       // board px -> world units
-const DEPTH = { mobo: .12, cpu: .15, cooler: 1.1, ram: 1.1, m2: .08, gpu: 1.5, psu: 2.2, sata: 1.2, atx: .15, cpuPwr: .15, pcie: .15, sataCable: .15, video: .15, pcCord: .15, monCord: .15 };
-const BASE = { mobo: 0, psu: 0, sata: 0, cpu: .12, cooler: .27, ram: .12, m2: .12, gpu: .12, atx: .12, cpuPwr: .12, pcie: .12, sataCable: 0, video: .12, pcCord: 0, monCord: 0 };
+const DEPTH = { mobo: .12, cpu: .15, cooler: 1.1, ram: 1.1, m2: .08, gpu: 1.5, psu: 2.2, sata: 1.2, atx: .15, cpuPwr: .15, pcie: .15, sataCable: .15, video: .15, pcCord: .15, monCord: .15, fan: .8, kbd: .3, mouse: .4 };
+const BASE = { mobo: 0, psu: 0, sata: 0, cpu: .12, cooler: .27, ram: .12, m2: .12, gpu: .12, atx: .12, cpuPwr: .12, pcie: .12, sataCable: 0, video: .12, pcCord: 0, monCord: 0, fan: 0, kbd: 0, mouse: 0 };
 const CABLE_COL = { atx: 0xeab308, cpuPwr: 0xf97316, pcie: 0xef4444, sataCable: 0x38bdf8, videoGpu: 0xa3e635, videoMobo: 0xa3e635, pcCord: 0xe5e7eb, monCord: 0x9ca3af };
 const STRIP = { x: 3.2, y: -7.7, z: 5.4 };                         // wall power strip on the floor in front of the case
 const SOCKET_X = { pcCord: -1.9, monCord: 1.9 };
@@ -113,8 +113,19 @@ function build(id, p, w, h, S) {
       g.add(box(w, h, 1.2, M(0x475569))); g.add(box(w * .8, h * .4, .04, M(0x94a3b8), 0, h * .12, 1.2));
       const l = label('SATA DRIVE', w * .7, h * .3, '#0f172a'); l.position.set(0, h * .12, 1.25); g.add(l); break;
     }
+    case 'fan': {
+      g.add(box(w, h, .7, M(0x1e293b)));
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => g.add(box(.2, .2, .1, M(0x64748b), a * (w / 2 - .25), b * (h / 2 - .25), .7)));
+      g.add(fan(Math.min(w, h) * .4, 0, 0, .74));
+      const l = label(p.sub, w * .8, h * .18, '#94a3b8'); l.position.set(0, -h * .42, .76); g.add(l); break;
+    }
     case 'psu': {
-      g.add(box(w, h, 2.2, M(0x1f2937))); g.add(fan(h * .36, -w / 2 + h * .5, 0, 2.25));
+      g.add(box(w, h, 2.2, M(0x1f2937)));
+      for (let i = 0; i < 5; i++) g.add(box(w * .22, .05, .02, M(0x0b1220), -w / 2 + .9 + i * .24 * 0, h * (.36 - i * .1), 2.2));
+      { const dn = S.orient.psu === 'down', good = S.orient.psu === psuNeed(S.slots), fy = dn ? -h / 2 : h / 2, fx = -w / 2 + 1.3;
+        const ff = fan(.75, fx, fy + (dn ? -.03 : .03), 1.1); ff.rotation.x = Math.PI / 2; g.add(ff);
+        const am = new THREE.MeshBasicMaterial({ color: good ? 0x22d3ee : 0xf87171 }); am.userData.own = true;
+        const ar = new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 10), am); ar.position.set(fx, fy + (dn ? -.7 : .7), 1.1); ar.rotation.z = dn ? 0 : Math.PI; ar.raycast = () => {}; g.add(ar); }
       const l = label(`${p.spec.watts} W`, w * .4, h * .3, '#fbbf24'); l.position.set(w * .15, h * .22, 2.25); g.add(l);
       const dir = S.orient.psu, o = label(`${p.spec.ff ? p.spec.ff + ' · ' : ''}fan ${dir === 'down' ? '▼ down' : '▲ up'}`, w * .5, h * .2, '#94a3b8'); o.position.set(w * .15, -h * .02, 2.25); g.add(o); break;
     }
@@ -138,6 +149,8 @@ function buildCase(p) {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x8ec8ff, transparent: true, opacity: .05, depthWrite: false }));
   glass.material.userData.own = true; glass.position.z = D - .1; glass.raycast = () => {}; g.add(glass);
   const l = label(p.name, 4.5, 1.1, '#475569'); l.position.set(6.3, -6.4, .01); g.add(l);
+  if (p.spec.psuVent === 'bottom') for (let i = 0; i < 4; i++) g.add(box(5.2, .02, .12, M(0x050a14), -5.4, -H / 2 + .16, .3 + i * .6));   // floor vent under the PSU
+  const pb = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .15, 16), M(0x94a3b8)); pb.rotation.x = Math.PI / 2; pb.position.set(W / 2 - 1.2, H / 2, D - .1); pb.raycast = () => {}; g.add(pb);
   g.userData.slot = 'case'; return g;
 }
 function buildMonitor() {
@@ -154,6 +167,26 @@ function buildStrip(S) {
   WALL_SLOTS.forEach(c => { if (!S.slots[c]) g.add(box(1.5, .06, .9, M(0x374151), SOCKET_X[c], .5, -.45)); });
   return g;
 }
+const PER = { kbd: { x: MON.x - .4, z: 4.2, w: 6.2, h: 2.4 }, mouse: { x: MON.x + 5.6, z: 4.4, w: 1.4, h: 2.2 } };
+function periph(id, S, d, hot) {
+  const sl = S.slots, q = PER[id], pid = sl[id];
+  if (pid) {
+    const g = new THREE.Group(); g.position.set(q.x, -7.75, q.z); g.userData.slot = id;
+    if (id === 'kbd') {
+      g.add(box(q.w, .28, q.h, M(0x111827), 0, .14, -q.h));
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 13; c++) g.add(box(.36, .12, .38, M(0x334155), -q.w / 2 + .45 + c * .43, .34, -q.h + .3 + r * .5));
+      g.add(box(2.6, .12, .38, M(0x334155), 0, .34, -q.h + .3 + 3 * .5)); g.add(box(.18, .1, .06, power === 'on' ? M(0x22c55e) : M(0x475569), q.w / 2 - .5, .3, -q.h + .12));
+    } else {
+      g.add(box(q.w, .4, q.h, M(0x1f2937), 0, .2, -q.h));
+      g.add(box(.04, .02, q.h * .42, M(0x64748b), 0, .42, -q.h * .95)); g.add(box(.1, .05, .35, M(0x38bdf8), 0, .43, -q.h * .78));
+    }
+    root.add(g);
+    const mr = slotRect('mobo', sl), ex = wx(mr.x) - .1, ey = wy(mr.y + mr.h * (id === 'kbd' ? .26 : .34));
+    root.add(cable([V(q.x, -7.6, q.z - q.h), V(q.x - 2.5, -7.3, 2.4), V(2, -6.6, 3.9), V(-5.5, -2.5, 3.6), V(ex - 1, ey, 2.2), V(ex, ey, .5)], 0x4b5563, id));
+  } else if (d.req.every(r => sl[r])) {
+    const g = placeholder(id, q.w, q.h, .5, hot, d.label); g.rotation.x = -Math.PI / 2; g.position.set(q.x, -7.75, q.z - q.h / 2); root.add(g);
+  }
+}
 function placeholder(id, w, h, d, hot, text, color) {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: hot ? 0x22c55e : (color || 0x38bdf8), transparent: true, opacity: hot ? .35 : .1, depthWrite: false });
@@ -165,7 +198,7 @@ function placeholder(id, w, h, d, hot, text, color) {
   g.userData.slot = id; return g;
 }
 function cable(pts, col, slot) {
-  const c = new THREE.CatmullRomCurve3(pts), m = new THREE.Mesh(new THREE.TubeGeometry(c, 32, .07, 6), M(col, { metalness: 0, roughness: .8 })); m.userData.slot = slot; return m;
+  const c = new THREE.CatmullRomCurve3(pts), m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, .085, 8), M(col, { metalness: 0, roughness: .8 })); m.userData.slot = slot; return m;
 }
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -186,6 +219,7 @@ function sync(S, isHot, infoSlot) {
       else { const g = placeholder('monitor', 10.5, 6.2, .6, isHot('monitor'), 'MONITOR'); g.position.set(MON.x, MON.y + 5.8 - 0, MON.z - .3); root.add(g); }
       return;
     }
+    if (id === 'kbd' || id === 'mouse') { periph(id, S, d, isHot(id)); return; }
     const r = slotRect(id, sl), w = r.w / U, h = r.h / U, base0 = BASE[d.cat];
     let cx = wx(r.x + r.w / 2), cy = wy(r.y + r.h / 2), base = base0;
     if (id === 'monCord') { cx = MON.x + 2.6; cy = MON.y + .7; base = MON.z - .6; }
@@ -217,18 +251,32 @@ function sync(S, isHot, infoSlot) {
           root.add(hd);
         }
       }
-      if ((id === 'videoGpu' || id === 'videoMobo') && sl.monitor) {
-        root.add(cable([V(cx, cy, .2), V(cx - .8, cy - .8, 2.4), V(cx - 1.5, cy - 2.5, 3.5), V(6, -6.5, 3.5), V(MON.x - 5.4, MON.y + .5, MON.z + .5)], CABLE_COL[id], id));
+      if (VIDEO_SLOTS.includes(id) && sl.monitor) {
+        const plugged = S.vplug[id], px = MON.x - 5.45, py = MON.y + 3.6, pz = MON.z - .1, col = CABLE_COL[id];
+        const lx = cx - .3, ly = Math.max(-6.3, cy - 1.4);
+        root.add(cable(plugged ? [V(cx, cy, .2), V(cx - .8, cy - .8, 2.4), V(cx - 1.5, cy - 2.5, 3.5), V(6, -6.5, 3.6), V(px - 1.8, py - .6, 1.4), V(px - .3, py, pz)] :
+          [V(cx, cy, .2), V(cx - .5, cy - .5, 1.4), V(lx, ly, 2.0)], col, id));
+        if (plugged) { const hd = box(.5, .8, .6, M(col, { metalness: 0 }), px - .1, py, pz - .3); hd.userData.slot = 'vport:' + id; root.add(hd); }
+        else {
+          const hd = box(.9, .5, .5, M(col, { metalness: 0 }), lx, ly, 1.8); hd.userData.slot = id; root.add(hd);
+          const pp = placeholder('vport:' + id, .5, .9, .6, true, '', 0xf59e0b); pp.position.set(px - .1, py, pz - .2); root.add(pp);
+        }
       }
     } else if (d.req.every(q => sl[q])) {
       const g = placeholder(id, d.cat === 'video' ? Math.max(w, .9) : w, d.cat === 'video' ? Math.max(h, .9) : h, Math.max(.15, (DEPTH[d.cat] || .2) * .6), isHot(id), d.label); g.position.set(cx, cy, base); root.add(g);
     }
   });
-  if (sl.mobo) addLocks(S);
-  if (sl.cpu && S.pasted && !sl.cooler) { const r = slotRect('cpu', sl), p = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .04, 16), M(0xe2e8f0, { metalness: 0 })); p.rotation.x = Math.PI / 2; p.position.set(wx(r.x + r.w / 2), wy(r.y + r.h / 2), .31); p.raycast = () => {}; root.add(p); }
+  if (sl.mobo) { addLocks(S); addIO(S); }
+  if (sl.cpu && S.paste > 0 && !sl.cooler) { const r = slotRect('cpu', sl), pr = .12 + S.paste / 100 * .8, p = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, .05, 20), M(S.paste < PASTE_MIN ? 0xe2e8f0 : S.paste <= PASTE_MAX ? 0xbbf7d0 : 0xfca5a5, { metalness: 0 })); p.rotation.x = Math.PI / 2; p.position.set(wx(r.x + r.w / 2), wy(r.y + r.h / 2), .31); p.raycast = () => {}; root.add(p); }
   prev = { ...sl }; dirty = true;
 }
 
+function addIO(S) {
+  const r = slotRect('mobo', S.slots), h = r.h / U, g = new THREE.Group(); g.position.set(wx(r.x) - .3, wy(r.y + r.h * .3), .02);
+  g.add(box(.6, h * .34, .3, M(0x9ca3af)));
+  for (let i = 0; i < 4; i++) g.add(box(.5, .3, .25, M(i < 2 ? 0x2563eb : 0x0f172a), 0, h * .11 - i * h * .075, .3));
+  root.add(g);
+}
 const lockMats = {};
 const lockMat = c => lockMats[c] || (lockMats[c] = new THREE.MeshBasicMaterial({ color: c }));
 const hitMat = T ? new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }) : null;
@@ -255,7 +303,7 @@ function fit() {
   if (!ok) return;
   const w = host.clientWidth || 1, h = host.clientHeight || 1, asp = w / h, t = Math.tan(cam.fov * Math.PI / 360);
   R.setSize(w, h, false); cam.aspect = asp; cam.updateProjectionMatrix();
-  const d = Math.max(31 / (2 * t * asp), 17 / (2 * t)); ctrl.maxDistance = d * 1.5; ctrl.minDistance = 7;
+  const d = Math.max(31 / (2 * t * asp), 17 / (2 * t)); ctrl.maxDistance = d * 2.2; ctrl.minDistance = 3;
   dirty = true; return d;
 }
 function resetCamera() { const d = fit(); cam.position.set(CAM_TARGET.x + 2.5, 2.2, d); ctrl.target.copy(CAM_TARGET); ctrl.update(); dirty = true; }
@@ -305,7 +353,7 @@ api.init = function (el) {
     const release = () => { if (consumed) { consumed = false; ctrl.enabled = true; } };
     window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
     ctrl = new THREE.OrbitControls(cam, R.domElement);
-    Object.assign(ctrl, { enablePan: false, enableDamping: true, dampingFactor: .12, rotateSpeed: .7, zoomSpeed: .8, minPolarAngle: .75, maxPolarAngle: 1.7, minAzimuthAngle: -1.1, maxAzimuthAngle: 1.1 });
+    Object.assign(ctrl, { enablePan: true, screenSpacePanning: true, enableDamping: true, dampingFactor: .12, rotateSpeed: .8, zoomSpeed: .9, panSpeed: .9, minPolarAngle: .15, maxPolarAngle: 3.0 });
     ctrl.addEventListener('change', () => { dirty = true; });
     ctrl.addEventListener('start', () => { touched = true; });
     let down = null;
