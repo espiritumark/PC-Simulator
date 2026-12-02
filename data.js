@@ -210,7 +210,7 @@ function diagnose(slots, ctx) {
   if (c) {
     if (!cl) add('Cooling', false, 'No CPU cooler - overheating!', 'Without a cooler the CPU hits its temperature limit in seconds and the PC shuts itself off to avoid damage.', 3);
     else if (!ctx.pasted) add('Cooling', false, 'No thermal paste', 'Without thermal paste there are tiny air gaps between CPU and cooler, so heat cannot escape. Remove the cooler, apply paste with the 🧴 tool, then refit it.', 3);
-    else if (cl.spec.tdpMax < c.spec.tdp) add('Cooling', false, 'Cooler too weak - overheating', `The CPU makes ${c.spec.tdp} W of heat but this cooler only handles ${cl.spec.tdpMax} W. The PC throttles and then shuts down.`, 3);
+    else if (cl.spec.tdpMax < c.spec.tdp) add('Cooling', false, 'Cooler too weak - overheating', `The CPU makes ${c.spec.tdp} W of heat but this cooler only handles ${cl.spec.tdpMax} W. The PC throttles and then shuts down.${slots.case && PARTS[slots.case].spec.coolerMax < 154 ? ` Your case only fits coolers up to ${PARTS[slots.case].spec.coolerMax} mm, and no cooler that short can handle ${c.spec.tdp} W - choose a cooler-running (65 W) CPU or a bigger case.` : ' Swap in a stronger cooler (check its W rating in the tray).'}`, 3);
     else add('Cooling', true);
   } else add('Cooling', null);
   const rams = ['ram1', 'ram2'].filter(k => slots[k]).length;

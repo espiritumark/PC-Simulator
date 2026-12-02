@@ -196,7 +196,7 @@ function sync(S, isHot, infoSlot) {
       if (infoSlot === id) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .12, h + .12, (DEPTH[d.cat] || .2) + .12)), new THREE.LineBasicMaterial({ color: 0x38bdf8 })); e.material.userData.own = true; e.position.set(cx, cy, base + (DEPTH[d.cat] || .2) / 2); e.raycast = () => {}; root.add(e); }
       if (PORT_SLOTS.includes(id) && sl.psu) {
         const pr = portRect(id, sl), px = wx(pr.x + pr.w / 2), py = wy(pr.y + pr.h / 2), plugged = S.plugs[id];
-        root.add(cable(plugged ? [V(cx, cy, .2), V(cx, cy, .9), V((cx + px) / 2 + (k - 1.5) * .6, Math.max(-6.4, Math.min(cy, py) - .8 - k * .2), 1.7 + k * .12), V(px, py, 2.4)] :
+        root.add(cable(plugged ? [V(cx, cy, .2), V(cx, cy, 2.2), V(cx + (px - cx) * .3, cy + (py - cy) * .3, 3.4 + k * .25), V(cx + (px - cx) * .7, cy + (py - cy) * .7 - .3, 3.4 + k * .25), V(px, py, 2.4)] :
           [V(cx, cy, .2), V(cx, cy, .9), V(cx + .4, Math.max(-6.3, cy - .5), 1.5), V(cx + .8, Math.max(-6.4, cy - 1.0), 1.7)], CABLE_COL[id], id)); k++;
         const pg = plugged ? box(pr.w / U, pr.h / U, .2, M(CABLE_COL[id], { metalness: 0 }), px, py, 2.2) : placeholder('port:' + id, pr.w / U, pr.h / U, .15, true, '', 0xf59e0b);
         if (plugged) pg.userData.slot = 'port:' + id; else pg.position.set(px, py, 2.2);
