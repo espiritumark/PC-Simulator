@@ -57,3 +57,10 @@ The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline)
 - Up to four case fans (one rear exhaust, three front intake) with airflow arrows.
 - The info panel teaches what each part does, what it connects to and why it matters.
 - PSU cables are ordered so they no longer cross each other.
+
+## v7 additions
+- Rear view (🔄 button): the back of the PC has the I/O ports, the PSU power inlet and the PSU rocker switch (I = on, O = off). Build levels start with the switch off.
+- Only one HDMI port is shown: the motherboard's when there is no graphics card, the card's when there is one.
+- Cases are deeper so cards, coolers and cables fit; fans mount on the side walls and the front wall is see-through glass.
+- Cables can be pulled out by dragging a plugged end away, and the Remove tool takes a cable out in one go.
+- The side panel comes off automatically when you reach inside; every part is always in the tray so you can pick freely and get warned when it is wrong.

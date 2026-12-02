@@ -121,14 +121,14 @@ const iconSvg = pid => {
   const [w, h] = natural(p.cat); return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" preserveAspectRatio="xMidYMid meet">${drawPart(p, w, h, true)}</svg>`; };
 
 /* ---------------- state ---------------- */
-const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, paste: S.paste, vplug: S.vplug, usb: S.usb, panel: S.panel, orient: S.orient, mains: S.mains, locks: S.locks });
+const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, paste: S.paste, vplug: S.vplug, usb: S.usb, panel: S.panel, psuSw: S.psuSw, orient: S.orient, mains: S.mains, locks: S.locks });
 function startLevel(id) {
   const L = LEVELS.find(l => l.id === id), su = L.setup();
   clearInterval(timerH); clearTimeout(finishT);
   S = { L, slots: { ...(su.pre || {}) }, inv: [...(su.pool || [])], sel: null, info: null, strap: !!L.strapOn, strapWarned: false, mistakes: 0, hints: 0,
         t0: Date.now(), booted: false, power: 'off', done: false, lastDiag: null, tool: 'hand', screwDir: 'in' };
   const c = fullCtx(S.slots); if (su.patch) su.patch(c);
-  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, paste: c.paste, vplug: c.vplug, usb: c.usb, panel: L.mode === 'build' || L.mode === 'sandbox' ? false : !!S.slots.case, orient: c.orient, mains: c.mains, locks: c.locks, turns: {} });
+  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, paste: c.paste, vplug: c.vplug, usb: c.usb, psuSw: L.mode === 'build' ? false : c.psuSw !== false, panel: L.mode === 'build' || L.mode === 'sandbox' ? false : !!S.slots.case, orient: c.orient, mains: c.mains, locks: c.locks, turns: {} });
   Object.keys(SCREWS).forEach(k => { if (S.slots[k]) S.turns[k] = Array.from({ length: SCREWS[k] }, (_, i) => i < (S.screws[k] || 0) ? TURNS : 0); });
   if (L.mode === 'teardown') { S.power = 'on'; S.booted = true; }
   timerH = setInterval(hud, 1000);
@@ -166,7 +166,7 @@ function live(cat) {
       '⚠ Danger! The PC is still plugged into the wall. Unplug its power cord from the wall socket before touching anything inside.');
     return true;
   }
-  if (S.panel && S.slots.case && cat !== 'case') { mistake('The side panel is on. Take it off first (🪟 Panel in the tool bar) before touching the parts inside.', false); return true; }
+  if (S.panel && S.slots.case && cat !== 'case') { S.panel = false; sfx.click(); say('🪟 You took the side panel off to reach the parts inside (put it back when you are done).', 'good'); }
   return false;
 }
 function togglePanel() {
@@ -194,6 +194,7 @@ function guideSteps() {
     if (VIDEO_SLOTS.includes(id)) st.push({ text: 'Plug the other end of the HDMI cable into the glowing HDMI port on the monitor (drag it there).', port: 'vport', done: () => !!S.vplug[id], skip: () => !S.slots[id] });
     if (WALL_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing wall socket (drag it there).`, port: 'outlet', done: () => !!S.mains[id], skip: () => !S.slots[id] });
   });
+  st.push({ text: 'Turn the PC round (🔄 Rear view in the tool bar) and flip the PSU rocker switch to I (on).', rear: true, done: () => S.psuSw !== false, skip: () => !S.slots.psu });
   st.push({ text: 'Close the side panel: tap 🪟 Panel in the tool bar.', tool: 'panel', done: () => S.panel, skip: () => !S.slots.case || L.mode === 'sandbox' });
   return st;
 }
@@ -203,6 +204,7 @@ const nextStep = () => S.L.guided ? guideSteps().find(s => !s.done() && !(s.skip
 function isHot(id) {
   if (id.startsWith('port:')) { const k = id.slice(5); return !!S.slots[k] && !S.plugs[k]; }
   if (id.startsWith('lock:')) { const k = id.slice(5); return !!S.slots[k] && !S.locks[k]; }
+  if (id === 'videoMobo' && S.slots.gpu && !S.slots.videoMobo) return false;
   if (id.startsWith('usb:')) { const k = id.slice(4); return !!S.slots[k] && !S.usb[k]; }
   if (id.startsWith('vport:')) { const k = id.slice(6); return !!S.slots[k] && !S.vplug[k]; }
   if (id.startsWith('outlet:')) { const k = id.slice(7); return !!S.slots[k] && !S.mains[k]; }
@@ -230,7 +232,7 @@ function renderBoard() {
   }
   if (sl.case && sl.mobo) {
     h += `<rect x="32" y="138" width="170" height="196" rx="6" fill="#1e293b" stroke="#475569" pointer-events="none"/>` + txt(117, 150, 9, 'REAR I/O PANEL (back of the PC)', '#94a3b8', 'pointer-events="none"');
-    [['kbd', 'USB: keyboard'], ['mouse', 'USB: mouse'], ['videoMobo', 'HDMI: motherboard'], ['videoGpu', 'HDMI: graphics card']].forEach(([k, t]) => {
+    [['kbd', 'USB: keyboard'], ['mouse', 'USB: mouse'], ...((!sl.gpu || sl.videoMobo) ? [['videoMobo', 'HDMI: motherboard']] : []), ...(sl.gpu ? [['videoGpu', 'HDMI: graphics card']] : [])].forEach(([k, t]) => {
       const q = k === 'kbd' || k === 'mouse' ? usbRect(k) : SLOTS[k].abs;
       h += `<text x="72" y="${q.y + q.h / 2 + 3}" font-size="8" fill="#94a3b8" font-family="system-ui,sans-serif" pointer-events="none">${t}</text>`;
       if (k === 'videoGpu' && !sl.gpu) h += `<text x="72" y="${q.y + q.h / 2 + 13}" font-size="7" fill="#64748b" font-family="system-ui,sans-serif" pointer-events="none">(needs a graphics card)</text>`;
@@ -251,7 +253,7 @@ function renderBoard() {
     const d = SLOTS[id], r = slotRect(id, sl), pid = sl[id];
     if (pid) {
       h += `<g class="inst ${S.info && S.info.slot === id ? 'insp' : ''}" data-slot="${id}" transform="translate(${r.x} ${r.y})">${drawPart(PARTS[pid], r.w, r.h)}</g>`;
-    } else if (d.req.every(q => sl[q])) {
+    } else if (d.req.every(q => sl[q]) && !(id === 'videoMobo' && sl.gpu)) {
       h += `<rect class="slot ${isHot(id) ? 'hot' : ''}" ${S.sel ? '' : 'pointer-events="none" '}data-slot="${id}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>` +
         `<text class="slbl" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 3}" style="font-size:${Math.min(11, Math.max(6, r.h * .5, Math.min(r.w * .28, 9)))}px">${d.label}</text>`;
     }
@@ -308,6 +310,7 @@ function renderBoard() {
     h += `<rect class="port ${plugged ? 'plugged' : has ? 'hot' : ''}" ${has ? `data-slot="outlet:${c}"` : ''} x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" style="${plugged ? 'fill:' + CABLE_COL[c] : ''}"/>` +
       `<text class="slbl" x="${ox}" y="${oy + 4}" style="font-size:11px;${plugged ? 'fill:#0f172a' : ''}">${c === 'pcCord' ? 'PC' : 'MONITOR'}</text>`;
   });
+  if (sl.psu) { const sw = psuSwRect(); h += `<g data-slot="psusw" style="cursor:pointer"><rect x="${sw.x}" y="${sw.y}" width="${sw.w}" height="${sw.h}" rx="4" fill="${S.psuSw ? '#16a34a' : '#b91c1c'}" stroke="#0f172a" stroke-width="1.5"/>` + txt(sw.x + sw.w / 2, sw.y + 15, 11, S.psuSw ? 'I  ON' : 'O  OFF', '#fff', 'pointer-events="none"') + `</g>` + txt(sw.x + sw.w / 2, sw.y - 3, 7, 'PSU SWITCH', '#94a3b8', 'pointer-events="none"'); }
   if (S.panel && sl.case) h += `<rect x="30" y="20" width="740" height="560" rx="16" fill="#60a5fa" opacity=".07" pointer-events="none"/><g data-slot="panel" style="cursor:pointer"><rect x="30" y="20" width="740" height="22" rx="10" fill="#1d4ed8" opacity=".7"/>` + txt(400, 36, 12, '🪟 SIDE PANEL ON - tap here to take it off', '#e0f2fe') + '</g>';
   board.innerHTML = h + '</g>';
 }
@@ -335,6 +338,8 @@ function renderTools() {
   $('#tScrewIco').textContent = S.screwDir === 'in' ? '🪛↻' : '🪛↺';
   $('#btnView').style.display = View3D.ok ? '' : 'none';
   $('#btnCam').style.display = use3d ? '' : 'none';
+  $('#btnRear').style.display = use3d ? '' : 'none'; $('#rearLbl').textContent = rearOn ? 'Front view' : 'Rear view';
+  { const nn = nextStep(); $('#btnRear').classList.toggle('glow', !!(nn && !rearOn && (nn.rear || ['pcCord', 'videoGpu', 'videoMobo'].includes(nn.slot) || nn.port === 'usb'))); $('#btnRear').classList.toggle('active', rearOn); }
   $('#btnViewIco').textContent = use3d ? '🧊' : '🖼️'; $('#btnViewLbl').textContent = use3d ? '3D' : '2D';
 }
 function renderSide() {
@@ -404,6 +409,7 @@ function tryRemove(sid) {
   if (live(SLOTS[sid].cat)) return;
   if (!strapOK()) return;
   if ((S.screws[sid] || 0) > 0 || (S.turns[sid] || []).some(v => v > 0)) { mistake('Unscrew it first: the screwdriver is now set to "Loosen" - hold it on the part until every screw is out.'); S.tool = 'screw'; S.screwDir = 'out'; renderTools(); return; }
+  if (PORT_SLOTS.includes(sid) || WALL_SLOTS.includes(sid) || VIDEO_SLOTS.includes(sid) || USB_SLOTS.includes(sid)) { delete S.plugs[sid]; delete S.mains[sid]; delete S.vplug[sid]; delete S.usb[sid]; }   // cables just come out: unplugging is part of removing them
   if (S.plugs[sid]) { mistake('Unplug the PSU end first: drag the cable end away, or tap its port on the PSU.'); return; }
   if (S.mains[sid]) { mistake('Unplug it from the wall socket first.'); return; }
   if (S.usb[sid]) { mistake('Unplug its USB plug from the rear I/O panel first: drag it away or tap the port.'); return; }
@@ -481,6 +487,11 @@ function tapUsb(k) {
   S.usb[k] = !S.usb[k]; touch(); sfx.click();
   say(S.usb[k] ? `🔌 ${CATS[SLOTS[k].cat]} plugged into the PC's USB port. Now the PC can use it.` : `Unplugged the ${CATS[SLOTS[k].cat]} from the PC.`, 'good'); setInfo(S.slots[k], k); refresh();
 }
+function tapPsuSw() {
+  if (!S.slots.psu) return wrong('There is no power supply yet.');
+  S.psuSw = !S.psuSw; touch(); sfx.click();
+  say(S.psuSw ? '⚡ PSU switch flipped to I (on). The PSU can now deliver power when it is plugged in.' : '⭘ PSU switch flipped to O (off). The PC has no power even if it is plugged in.', 'good'); refresh();
+}
 function tapVport(k) {
   if (!S.slots[k]) return;
   S.vplug[k] = !S.vplug[k]; touch(); sfx.click();
@@ -539,6 +550,7 @@ function setTool(t) {
 }
 function toggleSel(id) {
   S.tool = 'hand'; S.sel = S.sel === id ? null : id;
+  if (S.sel) autoRear(PARTS[S.sel].cat);
   if (S.sel) {
     setInfo(id, null); sfx.click();
     say(PARTS[id].cat === 'video' ? 'Tap the HDMI port: on the graphics card if you have one, otherwise on the motherboard.' : 'Now tap a glowing slot on the case (or drag the part there).');
@@ -551,6 +563,7 @@ function onSlotTap(id) {
   if (!S || S.done) return;
   if (id && id.startsWith('port:')) return tapPort(id.slice(5));
   if (id && id.startsWith('outlet:')) return tapOutlet(id.slice(7));
+  if (id === 'psusw') return tapPsuSw();
   if (id === 'panel') return S.sel ? wrong('Take the side panel off first (🪟 Panel) to place parts inside the case.') : togglePanel();
   if (id && id.startsWith('usb:')) return tapUsb(id.slice(4));
   if (id && id.startsWith('vport:')) return tapVport(id.slice(6));
@@ -635,6 +648,7 @@ window.addEventListener('pointermove', e => {
   if (!drag) return;
   if (!drag.on) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) return;
+    autoRear(PARTS[drag.id].cat);
     drag.on = true; S.tool = 'hand'; S.sel = drag.id; drag.card.classList.add('drag'); ghost.innerHTML = iconSvg(drag.id); ghost.style.display = 'block';
     setInfo(drag.id, null); renderBoard(); renderTools(); say('Line the part up with a glowing slot: it snaps in when it is close enough.');
   }
@@ -694,6 +708,12 @@ function onDown(id, e) {
   }
   if (S.tool === 'paste') { const tid = id === 'cooler' && !S.slots.cooler ? 'cpu' : id; if (!tid) return false; return pasteBegin(tid) || true; }
   if (S.tool !== 'hand') return false;
+  if (id && /^(port|outlet|vport|usb):/.test(id)) {
+    const k = id.split(':')[1], pl = id.startsWith('port:') ? S.plugs[k] : id.startsWith('outlet:') ? S.mains[k] : id.startsWith('vport:') ? S.vplug[k] : S.usb[k], c0 = pl && elCenter(id);
+    if (!c0) return false;
+    wire = { id, w: { side: 'grab', k }, unplug: true, x0: c0.x, y0: c0.y, moved: false, col: CABLE_COL[k] || '#e2e8f0' };
+    return true;
+  }
   const w = wireInfo(id); if (!w) return false;
   const c = elCenter(id); if (!c) return false;
   wire = { id, w, x0: c.x, y0: c.y, moved: false, col: CABLE_COL[w.k] || '#e2e8f0' };
@@ -712,6 +732,12 @@ function endWire(e) {
   if (!wire) return;
   const w = wire; wire = null; wireSvg.classList.remove('on');
   if (!w.moved) return;                                   // a plain tap: the click handler deals with it
+  if (w.unplug) {
+    const tid = slotAtPoint(e.clientX, e.clientY);
+    if (tid === w.id) return say('You dropped it back in the same socket.');
+    const k = w.w.k; if (w.id.startsWith('port:')) tapPort(k); else if (w.id.startsWith('outlet:')) tapOutlet(k); else if (w.id.startsWith('vport:')) tapVport(k); else tapUsb(k);
+    return;
+  }
   const tid = slotAtPoint(e.clientX, e.clientY), b = wireInfo(tid);
   if (wireOK(w.w, b)) {
     const k = w.w.k, kind = w.w.side === 'cable' ? w.w.kind : w.w.side;
@@ -724,7 +750,7 @@ function endWire(e) {
 }
 board.addEventListener('pointerdown', e => { const el = e.target.closest('[data-slot]'); if (onDown(el && el.dataset.slot, e)) e.preventDefault(); });
 View3D.onDown = onDown;
-View3D.filter = id => id === 'panel' ? !!S.panel : S.sel ? true : !!(S.slots[id] || /^(port|outlet|lock|vport|usb):/.test(id));
+View3D.filter = id => id === 'panel' ? !!S.panel : S.sel ? true : !!(S.slots[id] || /^(port|outlet|lock|vport|usb|psusw)$|^(port|outlet|lock|vport|usb):/.test(id));
 window.addEventListener('pointerup', e => endWire(e));
 window.addEventListener('pointercancel', e => endWire(e));
 
@@ -735,7 +761,11 @@ function setView(on3d) {
   if (S) refresh();
 }
 $('#btnView').onclick = () => setView(!use3d);
-$('#btnCam').onclick = () => { View3D.resetCamera(); say('Camera reset.'); };
+let rearOn = false;
+function setRear(on) { if (!use3d) return; rearOn = on; View3D.rear(on); renderTools(); }
+$('#btnRear').onclick = () => { setRear(!rearOn); say(rearOn ? '🔄 Back of the PC: power inlet, PSU switch and the rear I/O ports (USB, HDMI). Tap Front view to turn back.' : 'Front view.'); };
+$('#btnCam').onclick = () => { rearOn = false; View3D.resetCamera(); renderTools(); say('Camera reset.'); };
+const autoRear = cat => { if (!use3d) return; const need = cat === 'pcCord' || cat === 'video'; if (need !== rearOn && (need || rearOn)) setRear(need); };
 $('#btnMenu').onclick = showMenu;
 $('#btnReset').onclick = () => S && startLevel(S.L.id);
 $('#btnMute').onclick = () => { save.mute = !save.mute; persist(); hud(); };

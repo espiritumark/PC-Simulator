@@ -25,7 +25,7 @@ const LEARN = {
   sataCable: { what: 'The SATA data + power lead for a SATA drive.', conn: 'Drive to motherboard (data) and PSU (power).', why: 'The PC cannot see the drive without it.' },
   monitor: { what: 'The display that shows what the PC is doing.', conn: 'Needs its own power cable to the wall and a video cable (HDMI) to the PC.', why: 'No power = black screen with no light. Wrong port = "No Signal".' },
   video: { what: 'HDMI video cable: carries the picture and sound to the monitor.', conn: 'One end plugs into the rear I/O panel (graphics card output if you have a card, otherwise the motherboard), the other into the monitor.', why: 'The motherboard video port is switched off when a graphics card is installed.' },
-  pcCord: { what: 'The PC mains power cord.', conn: 'Wall socket to the PSU.', why: 'ALWAYS switch off and unplug it before opening the case: the PSU can still hold dangerous power.' },
+  pcCord: { what: 'The PC mains power cord.', conn: 'Wall socket to the power inlet on the back of the PSU. The rocker switch next to the inlet (I = on, O = off) must be on.', why: 'ALWAYS switch off and unplug it before opening the case: the PSU can still hold dangerous power.' },
   monCord: { what: 'The monitor power cable.', conn: 'Wall socket to the monitor.', why: 'The monitor is powered separately from the PC.' },
   kbd: { what: 'The keyboard: lets you type commands and text.', conn: 'USB plug into a port on the PC rear I/O panel (on the motherboard).', why: 'Without input devices the PC runs but you cannot use or set it up.' },
   mouse: { what: 'The mouse: lets you point and click.', conn: 'USB plug into a port on the PC rear I/O panel.', why: 'Pairs with the keyboard so you can control the PC.' }
@@ -172,6 +172,7 @@ function fitProblem(slotId, partId, slots) {
     case 'cooler':
       if (!p.spec.sockets.includes(cp.spec.socket)) return 'This cooler does not support the CPU socket.';
       if (p.spec.height > cs.spec.coolerMax) return `Too tall! The cooler is ${p.spec.height} mm but the case only allows ${cs.spec.coolerMax} mm.`; break;
+    case 'video': if (slotId === 'videoMobo' && slots.gpu) return 'The motherboard video port is switched off when a graphics card is installed. Use the HDMI port on the graphics card instead.'; break;
     case 'ram': if (p.spec.type !== mb.spec.ram) return `Wrong memory type! The board uses ${mb.spec.ram} but this stick is ${p.spec.type}. The notch is in a different spot.`; break;
     case 'psu': if (cs.spec.psuFF && !cs.spec.psuFF.includes(p.spec.ff || 'ATX')) return `This ${p.spec.ff || 'ATX'} power supply does not fit: the ${cs.name} only takes ${cs.spec.psuFF.join(' / ')} PSUs.`; break;
     case 'gpu': if (p.spec.len > cs.spec.gpuMax) return `Too long! The card is ${p.spec.len} mm but the case allows ${cs.spec.gpuMax} mm.`; break;
@@ -201,7 +202,8 @@ const VIDEO_SLOTS = ['videoGpu', 'videoMobo'];                       // HDMI cab
 const USB_SLOTS = ['kbd', 'mouse'];                                   // devices whose USB plug goes into the rear I/O panel
 function usbRect(k) { return k === 'kbd' ? { x: 36, y: 152, w: 30, h: 20 } : { x: 36, y: 178, w: 30, h: 20 }; }
 function vportRect() { return { x: 668, y: 326, w: 46, h: 20 }; }
-const PASTE_MIN = 25, PASTE_MAX = 80;                                // thermal paste amount (0-100): below = air gaps, above = oozes out
+const PASTE_MIN = 25, PASTE_MAX = 80;
+function psuSwRect() { return { x: 314, y: 494, w: 38, h: 22 }; }                                // thermal paste amount (0-100): below = air gaps, above = oozes out
 const PORT_SLOTS = ['cpuPwr', 'atx', 'pcie', 'sataCable'];          // cables that also plug into the PSU
 function portRect(k, slots) {
   const r = slotRect('psu', slots), i = PORT_SLOTS.indexOf(k);
@@ -212,7 +214,7 @@ function fullCtx(slots) {
   const plugs = {}, screws = {};
   PORT_SLOTS.forEach(k => { if (slots[k]) plugs[k] = true; });
   Object.keys(SCREWS).forEach(k => { if (slots[k]) screws[k] = SCREWS[k]; });
-  return { plugs, screws, pasted: !!slots.cpu, paste: slots.cpu ? 50 : 0, vplug: { videoGpu: !!slots.videoGpu, videoMobo: !!slots.videoMobo }, usb: { kbd: !!slots.kbd, mouse: !!slots.mouse }, panel: true, orient: { psu: psuNeed(slots) }, mains: { pcCord: !!slots.pcCord, monCord: !!slots.monCord }, locks: { cpu: !!slots.cpu, ram1: !!slots.ram1, ram2: !!slots.ram2 } };
+  return { plugs, screws, pasted: !!slots.cpu, paste: slots.cpu ? 50 : 0, vplug: { videoGpu: !!slots.videoGpu, videoMobo: !!slots.videoMobo }, usb: { kbd: !!slots.kbd, mouse: !!slots.mouse }, panel: true, psuSw: true, orient: { psu: psuNeed(slots) }, mains: { pcCord: !!slots.pcCord, monCord: !!slots.monCord }, locks: { cpu: !!slots.cpu, ram1: !!slots.ram1, ram2: !!slots.ram2 } };
 }
 const allScrewed = (slots, screws) => Object.keys(SCREWS).every(k => !slots[k] || (screws[k] || 0) >= SCREWS[k]);
 const allPlugged = (slots, plugs) => PORT_SLOTS.every(k => !slots[k] || plugs[k]);
@@ -235,6 +237,7 @@ function diagnose(slots, ctx) {
   const mains = ctx.mains || {}, psu = g('psu');
   if (!psu) add('Power supply', false, 'No power supply', 'Nothing happens at all - no lights, no fans. Every PC needs a PSU.', 1);
   else if (!slots.pcCord) add('Power supply', false, 'No power cord', 'The PSU is not connected to the wall, so there is no electricity at all. Fit the PC power cord to the PSU, then plug it into a wall socket.', 1);
+  else if (ctx.psuSw === false) add('Power supply', false, 'PSU switch is off', 'The rocker switch on the back of the PSU (next to the power inlet) is set to O = off. Turn the PC round, flip it to I = on and try again.', 1)
   else if (!mains.pcCord) add('Power supply', false, 'Not plugged into the wall', 'The power cord is on the PSU but its other end is not in the wall socket. Drag the cord to the glowing socket.', 1);
   else if (!slots.atx) add('Power supply', false, 'Motherboard has no power', 'The 24-pin ATX cable is not connected, so the motherboard gets no electricity. No lights, no fans.', 1);
   else if (half('atx')) add('Power supply', false, '24-pin cable only half connected', 'The 24-pin cable is on the motherboard but its other end is not plugged into the PSU. Tap the glowing port on the PSU.', 1);
@@ -353,6 +356,7 @@ const FULL_A = { fan1: 'fan-1', fan2: 'fan-2', kbd: 'kbd-1', mouse: 'mouse-1', c
 const FULL_B = { fan1: 'fan-1', fan2: 'fan-2', kbd: 'kbd-1', mouse: 'mouse-1', case: 'case-atx', mobo: 'mb-b5-atx', psu: 'psu-850', cpu: 'cpu-b8', cooler: 'cool-tower', ram1: 'ram-d5-1', ram2: 'ram-d5-2', m2: 'm2-500', gpu: 'gpu-high', atx: 'cab-atx', cpuPwr: 'cab-cpu', pcie: 'cab-pcie', monitor: 'mon-hd', videoGpu: 'cab-hdmi', pcCord: 'cab-pc-cord', monCord: 'cab-mon-cord' };
 const R_FULL_A = { fan1: 'fan-1', fan2: 'fan-2', kbd: 'kbd-1', mouse: 'mouse-1', case: 'r-case-mid', mobo: 'r-mb-b660', psu: 'r-psu-atx-650', cpu: 'r-cpu-12400f', cooler: 'r-cl-tower', ram1: 'r-ram-d4-1', ram2: 'r-ram-d4-2', m2: 'r-m2-1tb', gpu: 'r-gpu-3060', atx: 'cab-atx', cpuPwr: 'cab-cpu', pcie: 'cab-pcie', monitor: 'mon-hd', videoGpu: 'cab-hdmi', pcCord: 'cab-pc-cord', monCord: 'cab-mon-cord' };
 const R_FULL_B = { fan1: 'fan-1', fan2: 'fan-2', kbd: 'kbd-1', mouse: 'mouse-1', case: 'r-case-full', mobo: 'r-mb-z690', psu: 'r-psu-atx-850', cpu: 'r-cpu-13700k', cooler: 'r-cl-dual', ram1: 'r-ram-d5-1', ram2: 'r-ram-d5-2', m2: 'r-m2-1tb', gpu: 'r-gpu-4080', atx: 'cab-atx', cpuPwr: 'cab-cpu', pcie: 'cab-pcie', monitor: 'mon-hd', videoGpu: 'cab-hdmi', pcCord: 'cab-pc-cord', monCord: 'cab-mon-cord' };
+const GENERIC_ALL = () => Object.keys(PARTS).filter(id => !PARTS[id].real);
 const BASIC_POOL = ['case-atx', 'mb-a4-atx', 'psu-650', 'cpu-a4', 'cool-stock', 'ram-d4-1', 'ram-d4-2', 'm2-500', 'gpu-mid', 'cab-atx', 'cab-cpu', 'cab-pcie', 'mon-hd', 'cab-hdmi', 'cab-pc-cord', 'cab-mon-cord', 'fan-1', 'fan-2', 'fan-3', 'fan-4', 'kbd-1', 'mouse-1'];
 const DEFAULT_GUIDE = ['case', 'psu', 'mobo', 'cpu', 'cooler', 'fan1', 'fan2', 'ram1', 'ram2', 'm2', 'gpu', 'atx', 'cpuPwr', 'pcie', 'monitor', 'video', 'pcCord', 'monCord', 'kbd', 'mouse'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -374,6 +378,7 @@ const DEFAULT_REQ = (slots, st) => [
   { t: 'Case fans fitted (2 or more)', ok: ['fan1', 'fan2', 'fan3', 'fan4'].filter(k => slots[k]).length >= 2 },
   { t: 'Keyboard and mouse fitted and plugged into the I/O panel', ok: !!(slots.kbd && slots.mouse && (st.usb || {}).kbd && (st.usb || {}).mouse) },
   { t: 'Side panel closed', ok: !!st.panel },
+  { t: 'PSU power switch flipped to I (on)', ok: st.psuSw !== false },
   { t: 'PC and monitor plugged into the wall socket', ok: !!(slots.pcCord && st.mains.pcCord && slots.monCord && st.mains.monCord) },
   { t: 'PC boots (press Power On)', ok: st.booted }
 ];
@@ -382,9 +387,9 @@ const bootItem = st => ({ t: 'PC boots (press Power On)', ok: st.booted });
 
 const LEVELS = [
   { id: 1, icon: '🔰', title: 'Meet the Parts', mode: 'build', guided: true, par: 720, desc: 'Guided build. Follow the glowing steps: screws, thermal paste, cables and monitor included.',
-    setup: () => ({ pool: [...BASIC_POOL] }), req: DEFAULT_REQ, guide: DEFAULT_GUIDE },
+    setup: () => ({ pool: GENERIC_ALL() }), req: DEFAULT_REQ, guide: DEFAULT_GUIDE },
   { id: 2, icon: '🛠️', title: 'Solo Build', mode: 'build', par: 540, after: 1, desc: 'Same parts, no guide. Build a working PC as fast as you can.',
-    setup: () => ({ pool: [...BASIC_POOL] }), req: DEFAULT_REQ, guide: DEFAULT_GUIDE },
+    setup: () => ({ pool: GENERIC_ALL() }), req: DEFAULT_REQ, guide: DEFAULT_GUIDE },
   { id: 3, icon: '🔍', title: 'Missing in Action', mode: 'fix', par: 240, after: 2, desc: 'A finished PC is missing parts. Power it on, read the symptoms, and fix it.',
     setup: () => {
       const picks = ['cooler', 'ram1', 'ram2', 'cpuPwr', 'atx', 'm2', 'pcie', 'videoGpu', 'pcCord', 'monCord'].sort(() => Math.random() - .5).slice(0, 2);
@@ -392,8 +397,7 @@ const LEVELS = [
     }, req: BOOT_ONLY },
   { id: 4, icon: '🧩', title: 'Match the Brief', mode: 'build', par: 720, after: 3, guide: DEFAULT_GUIDE,
     desc: 'Many look-alike parts. Pick ones that fit together and meet the customer\'s brief.',
-    setup: () => ({ pool: ['case-atx', 'mb-a4-atx', 'mb-b5-atx', 'mb-b4-atx', 'cpu-a4', 'cpu-b6', 'cpu-b8', 'cool-stock', 'cool-tower',
-      'ram-d4-1', 'ram-d4-2', 'ram-d5-1', 'ram-d5-2', 'gpu-low', 'gpu-mid', 'm2-500', 'psu-450', 'psu-650', 'psu-850', 'cab-atx', 'cab-cpu', 'cab-pcie', 'cab-sata', 'mon-hd', 'cab-hdmi', 'cab-pc-cord', 'cab-mon-cord'] }),
+    setup: () => ({ pool: GENERIC_ALL() }),
     brief: 'Customer brief: a fast gaming PC with a Socket B CPU, DDR5 memory, a dedicated graphics card and a PSU of at least 650 W.',
     req: (s, st) => {
       const g = k => s[k] && PARTS[s[k]];
@@ -406,8 +410,7 @@ const LEVELS = [
     } },
   { id: 5, icon: '📦', title: 'Tiny Titan', mode: 'build', par: 720, after: 4, guide: DEFAULT_GUIDE,
     desc: 'Squeeze a powerful PC into a mini case. Length, height and size all matter.',
-    setup: () => ({ pre: { case: 'case-itx' }, pool: ['mb-b5-itx', 'mb-b5-atx', 'mb-a4-matx', 'cpu-b6', 'cpu-a4', 'cool-low', 'cool-stock', 'cool-tower',
-      'ram-d5-1', 'ram-d5-2', 'ram-d4-1', 'ram-d4-2', 'gpu-low', 'gpu-mid', 'gpu-high', 'm2-500', 'sata-ssd', 'psu-450', 'psu-650', 'cab-atx', 'cab-cpu', 'cab-pcie', 'cab-sata', 'mon-hd', 'cab-hdmi', 'cab-pc-cord', 'cab-mon-cord'] }),
+    setup: () => ({ pre: { case: 'case-itx' }, pool: GENERIC_ALL().filter(id => id !== 'case-itx') }),
     brief: 'Customer brief: a small desk PC in the Mini Case with a dedicated graphics card. Everything must physically fit. (Hint: this case needs the PSU fan facing up.)',
     req: (s, st) => [
       { t: 'Dedicated graphics card', ok: !!s.gpu },
@@ -428,6 +431,7 @@ const LEVELS = [
       () => ({ pre: FULL_A, pool: [], patch: c => { c.mains.pcCord = false; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.mains.monCord = false; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.locks.ram1 = false; } }),
+      () => ({ pre: FULL_A, pool: [], patch: c => { c.psuSw = false; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.paste = 6; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.paste = 100; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.vplug.videoGpu = false; } })
@@ -446,7 +450,7 @@ const LEVELS = [
   { id: 11, icon: '🏢', title: 'Real: Office PC', mode: 'build', real: true, par: 720, after: 2, guide: DEFAULT_GUIDE,
     desc: 'Real parts, real prices. Build a school-lab PC on a budget with no graphics card.',
     brief: 'Brief: an office PC for $600 or less. No graphics card - use a CPU with built-in graphics - and at least 8 GB of RAM.',
-    setup: () => ({ pool: [...realIds(p => ['case', 'mobo', 'cpu', 'cooler', 'ram', 'm2', 'psu'].includes(p.cat) && atxOnly(p)), 'r-gpu-1650', ...EXTRAS] }),
+    setup: () => ({ pool: [...realIds(() => true), ...EXTRAS] }),
     req: (s, st) => { const c = s.cpu && PARTS[s.cpu], t = spent(s); return [
       { t: 'CPU has built-in graphics, no graphics card', ok: !!(c && c.spec.igpu && !s.gpu) },
       { t: '8 GB RAM or more', ok: ramGB(s) >= 8 },
@@ -455,7 +459,7 @@ const LEVELS = [
   { id: 12, icon: '🎮', title: 'Real: 1080p Gaming PC', mode: 'build', real: true, par: 900, after: 11, guide: DEFAULT_GUIDE,
     desc: 'Pick the right platform: AM4, AM5 or LGA1700, DDR4 or DDR5, and a card that fits and is powered.',
     brief: 'Brief: a 1080p gaming PC for $1,100 or less: 6+ cores, a graphics card of RTX 3060 class or better, and 16 GB of RAM or more.',
-    setup: () => ({ pool: [...realIds(p => ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'm2', 'psu'].includes(p.cat) && atxOnly(p)), 'r-sata-ssd', ...EXTRAS] }),
+    setup: () => ({ pool: [...realIds(() => true), ...EXTRAS] }),
     req: (s, st) => { const c = s.cpu && PARTS[s.cpu], g = s.gpu && PARTS[s.gpu], t = spent(s); return [
       { t: '6 or more CPU cores', ok: !!(c && c.spec.cores >= 6) },
       { t: 'Graphics card RTX 3060 class or better', ok: !!(g && g.spec.tier >= 3) },
@@ -465,7 +469,7 @@ const LEVELS = [
   { id: 13, icon: '📦', title: 'Real: Compact Creator PC', mode: 'build', real: true, par: 900, after: 12, guide: DEFAULT_GUIDE,
     desc: 'A small-form-factor case: ITX board, SFX power supply, a 60 mm cooler and a short graphics card.',
     brief: 'Brief: a compact creator PC for $1,400 or less in the Small-Form-Factor case, with a graphics card of RTX 3060 class or better and 16 GB of RAM or more.',
-    setup: () => ({ pre: { case: 'r-case-sff' }, pool: [...realIds(p => ['mobo', 'cpu', 'cooler', 'ram', 'gpu', 'm2', 'psu'].includes(p.cat)), ...EXTRAS] }),
+    setup: () => ({ pre: { case: 'r-case-sff' }, pool: [...realIds(p => p.cat !== 'case'), ...EXTRAS] }),
     req: (s, st) => { const g = s.gpu && PARTS[s.gpu], t = spent(s); return [
       { t: 'Graphics card RTX 3060 class or better', ok: !!(g && g.spec.tier >= 3) },
       { t: '16 GB RAM or more', ok: ramGB(s) >= 16 },
@@ -485,6 +489,7 @@ const LEVELS = [
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.mains.pcCord = false; } }),
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.mains.monCord = false; } }),
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.locks.ram2 = false; } }),
+      () => ({ pre: R_FULL_A, pool: [], patch: c => { c.psuSw = false; } }),
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.paste = 100; } }),
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.vplug.videoGpu = false; } })
     ])(), req: BOOT_ONLY },
@@ -503,4 +508,4 @@ const BADGES = {
 };
 const RANKS = [[0, 'Newbie'], [150, 'Apprentice'], [400, 'Technician'], [800, 'Engineer'], [1300, 'Master Builder']];
 
-if (typeof module !== 'undefined') module.exports = { LEARN, USB_SLOTS, usbRect, VIDEO_SLOTS, vportRect, PASTE_MIN, PASTE_MAX, LOCKS, TURNS, WALL_SLOTS, outletRect, PARTS, SLOTS, LEVELS, FULL_A, FULL_B, R_FULL_A, R_FULL_B, SCREWS, PORT_SLOTS, fitProblem, diagnose, dependents, slotRect, portRect, powerDraw, fullCtx, spent, ramGB };
+if (typeof module !== 'undefined') module.exports = { psuSwRect, LEARN, USB_SLOTS, usbRect, VIDEO_SLOTS, vportRect, PASTE_MIN, PASTE_MAX, LOCKS, TURNS, WALL_SLOTS, outletRect, PARTS, SLOTS, LEVELS, FULL_A, FULL_B, R_FULL_A, R_FULL_B, SCREWS, PORT_SLOTS, fitProblem, diagnose, dependents, slotRect, portRect, powerDraw, fullCtx, spent, ramGB };
