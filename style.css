@@ -18,7 +18,7 @@ body{display:flex;flex-direction:column;height:100dvh}
 #btnStrap.need{animation:pulse 1s infinite}
 
 /* layout */
-main{flex:1;display:grid;grid-template-columns:230px 1fr 300px;min-height:0}
+main{flex:1;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:230px 1fr 300px;min-height:0}
 #tray{overflow-y:auto;padding:8px;background:var(--panel);border-right:1px solid var(--line)}
 #side{overflow-y:auto;padding:12px;background:var(--panel);border-left:1px solid var(--line)}
 #side h2{margin:0 0 4px;font-size:17px}#side h3{margin:14px 0 6px;font-size:14px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
@@ -35,6 +35,8 @@ main{flex:1;display:grid;grid-template-columns:230px 1fr 300px;min-height:0}
 #btnPower{flex:none;background:var(--good);border:0;border-radius:12px;padding:10px 26px;font-weight:800;font-size:17px;letter-spacing:.04em;box-shadow:0 4px 0 #15803d}
 #btnPower:active{transform:translateY(3px);box-shadow:0 1px 0 #15803d}
 
+#view3d{position:relative;width:100%;flex:1;min-height:0;border-radius:12px;overflow:hidden;background:#0b1220}#view3d[hidden]{display:none}
+#board[hidden]{display:none}
 /* tray */
 .grp{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:10px 2px 4px}
 .card{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:6px;margin:0 0 6px;text-align:left;touch-action:pan-y;user-select:none;-webkit-user-select:none}

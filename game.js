@@ -3,13 +3,13 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const SAVE_KEY = 'pcbuilderlab.v1';
-let save = { xp: 0, levels: {}, badges: [], mute: false };
+let save = { xp: 0, levels: {}, badges: [], mute: false, view: '3d' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) {}
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 let S = null;          // current game state
 let timerH = 0, drag = null;
-const board = $('#board'), tray = $('#tray'), statusEl = $('#status'), modal = $('#modal'), menu = $('#menu'), ghost = $('#ghost'), side = $('#side');
+const v3 = $('#view3d'), board = $('#board'), tray = $('#tray'), statusEl = $('#status'), modal = $('#modal'), menu = $('#menu'), ghost = $('#ghost'), side = $('#side');
 
 /* ---------------- sound ---------------- */
 let actx = null;
@@ -122,8 +122,10 @@ const nextSlot = () => S.L.guided && S.strap ? S.L.guide.find(id => !S.slots[id]
 function refresh() { renderBoard(); renderTray(); renderSide(); hud(); }
 
 /* ---------------- rendering ---------------- */
+let use3d = false;
 function renderBoard() {
   const sl = S.slots, sel = S.sel && PARTS[S.sel], ns = nextSlot();
+  if (use3d) { View3D.sync(S, id => (sel && sel.cat === SLOTS[id].cat) || ns === id, S.info && S.info.slot); return; }
   let h = `<g class="${S.powered ? 'on' : ''}">`;
   if (sl.case) {
     const c = PARTS[sl.case];
@@ -214,9 +216,8 @@ function toggleSel(id) {
 }
 
 /* ---- board taps ---- */
-board.addEventListener('click', e => {
+function onSlotTap(id) {
   if (!S) return;
-  const el = e.target.closest('[data-slot]'), id = el && el.dataset.slot;
   if (S.sel) {
     const p = PARTS[S.sel];
     const target = id && SLOTS[id].cat === p.cat && !S.slots[id] ? id : smartSlot(p);
@@ -224,7 +225,9 @@ board.addEventListener('click', e => {
   } else if (id && S.slots[id]) {
     setInfo(S.slots[id], id); renderBoard(); side.classList.add('open');
   }
-});
+}
+board.addEventListener('click', e => { const el = e.target.closest('[data-slot]'); onSlotTap(el && el.dataset.slot); });
+View3D.onPick = onSlotTap;
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
@@ -255,12 +258,16 @@ function endDrag(e, cancel) {
   const d = drag; drag = null;
   if (!d.on) { if (!cancel) toggleSel(d.id); return; }
   ghost.style.display = 'none';
-  const r = board.getBoundingClientRect(), p = PARTS[d.id];
+  const r = (use3d ? v3 : board).getBoundingClientRect(), p = PARTS[d.id];
   S.sel = null;
   if (!cancel && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-    const pt = board.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const q = pt.matrixTransform(board.getScreenCTM().inverse());
-    const hit = Object.keys(SLOTS).find(k => SLOTS[k].cat === p.cat && !S.slots[k] && k !== 'case' && (() => { const s = slotRect(k, S.slots); return q.x > s.x - 14 && q.x < s.x + s.w + 14 && q.y > s.y - 14 && q.y < s.y + s.h + 14; })());
+    let hit;
+    if (use3d) { const k = View3D.pick(e.clientX, e.clientY); hit = k && SLOTS[k].cat === p.cat && !S.slots[k] ? k : null; }
+    else {
+      const pt = board.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(board.getScreenCTM().inverse());
+      hit = Object.keys(SLOTS).find(k => SLOTS[k].cat === p.cat && !S.slots[k] && k !== 'case' && (() => { const s = slotRect(k, S.slots); return q.x > s.x - 14 && q.x < s.x + s.w + 14 && q.y > s.y - 14 && q.y < s.y + s.h + 14; })());
+    }
     const target = hit || smartSlot(p);
     if (target) { tryPlace(d.id, target); return; }
   }
@@ -270,6 +277,13 @@ window.addEventListener('pointerup', e => endDrag(e, false));
 window.addEventListener('pointercancel', e => endDrag(e, true));
 
 /* ---------------- header buttons ---------------- */
+function setView(on3d) {
+  use3d = on3d && View3D.ok; save.view = use3d ? '3d' : '2d'; persist();
+  v3.hidden = !use3d; board.toggleAttribute('hidden', use3d); View3D.setVisible(use3d);
+  $('#btnView').textContent = use3d ? '🧊' : '🖼️'; $('#btnView').title = use3d ? 'Switch to 2D view' : 'Switch to 3D view';
+  if (S) refresh();
+}
+$('#btnView').onclick = () => setView(!use3d);
 $('#btnMenu').onclick = showMenu;
 $('#btnReset').onclick = () => S && startLevel(S.L.id);
 $('#btnMute').onclick = () => { save.mute = !save.mute; persist(); hud(); };
@@ -388,5 +402,8 @@ function confetti() {
 }
 
 /* ---------------- boot ---------------- */
+if (!View3D.init(v3)) $('#btnView').style.display = 'none';
+View3D.onFail = () => setView(false);
+setView(save.view !== '2d');
 startLevel(1); showMenu();
 })();

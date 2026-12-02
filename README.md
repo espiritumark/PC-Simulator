@@ -20,3 +20,6 @@ Scoring is out of 1000. Mistakes (-50), hints (-100) and time over par cost poin
 ## Customise
 - `data.js` holds parts, slot geometry, compatibility rules (`fitProblem`), the power-on test (`diagnose`) and levels. Add a part with `P({...})` or `cpu(...)`, `mobo(...)` and similar helpers, then list it in a level's `pool`.
 - `game.js` holds drawing, input and game flow. `style.css` holds the theme and responsive layout.
+
+## 3D view
+The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline). Drag to orbit, scroll or pinch to zoom, and drag parts from the tray onto the case. The 🧊 button switches to the lightweight 2D board, which is also used automatically if WebGL is unavailable. 3D code is in `view3d.js`.
