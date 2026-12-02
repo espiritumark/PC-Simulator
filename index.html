@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<title>PC Builder Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="btnMenu" class="ib" title="Levels" aria-label="Levels">☰</button>
+  <div id="lvlTitle">PC Builder Lab</div>
+  <div class="stats">
+    <span id="timer" title="Time">0:00</span>
+    <span id="score" title="Score">1000</span>
+    <span id="miss" title="Mistakes">✖ 0</span>
+  </div>
+  <div class="actions">
+    <button id="btnStrap" class="ib" title="Anti-static (ESD) wrist strap">🧤</button>
+    <button id="btnHint" class="ib" title="Hint (-100 points)">💡</button>
+    <button id="btnReset" class="ib" title="Restart level">↺</button>
+    <button id="btnMute" class="ib" title="Sound">🔊</button>
+    <button id="btnInfo" class="ib" title="Mission &amp; part info">📋</button>
+  </div>
+</header>
+
+<main>
+  <aside id="tray" aria-label="Parts tray"></aside>
+  <section id="stage">
+    <svg id="board" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet" role="img" aria-label="PC case"></svg>
+    <div id="status">Welcome! Pick a level to start.</div>
+    <button id="btnPower">⏻ POWER ON</button>
+  </section>
+  <aside id="side">
+    <button id="sideClose" class="ib" aria-label="Close">✕</button>
+    <h2 id="mTitle">Mission</h2>
+    <p id="mDesc"></p>
+    <ul id="mList"></ul>
+    <h3>Part info</h3>
+    <div id="info"><p class="muted">Tap a part in the tray or on the board to learn about it.</p></div>
+  </aside>
+</main>
+
+<div id="ghost"></div>
+<div id="modal" hidden></div>
+<div id="menu" hidden></div>
+<canvas id="confetti"></canvas>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
