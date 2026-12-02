@@ -17,8 +17,6 @@
     <span id="miss" title="Mistakes">✖ 0</span>
   </div>
   <div class="actions">
-    <button id="btnView" class="ib" title="Switch 3D / 2D view">🧊</button>
-    <button id="btnStrap" class="ib" title="Anti-static (ESD) wrist strap">🧤</button>
     <button id="btnHint" class="ib" title="Hint (-100 points)">💡</button>
     <button id="btnReset" class="ib" title="Restart level">↺</button>
     <button id="btnMute" class="ib" title="Sound">🔊</button>
@@ -29,6 +27,16 @@
 <main>
   <aside id="tray" aria-label="Parts tray"></aside>
   <section id="stage">
+    <div id="tools" role="toolbar" aria-label="Tools">
+      <button data-tool="hand" title="Hand: inspect parts, drag from tray"><i>🖐️</i><span>Hand</span></button>
+      <button data-tool="strap" title="Anti-static (ESD) wrist strap"><i>🧤</i><span>Strap</span></button>
+      <button data-tool="screw" title="Screwdriver (tap again to switch tighten / loosen)"><i id="tScrewIco">🪛↻</i><span id="tScrewLbl">Tighten</span></button>
+      <button data-tool="paste" title="Thermal paste: tap the CPU"><i>🧴</i><span>Paste</span></button>
+      <button data-tool="rotate" title="Flip the PSU fan direction"><i>🔄</i><span>Flip PSU</span></button>
+      <hr>
+      <button id="btnView" title="Switch 3D / 2D view"><i id="btnViewIco">🧊</i><span id="btnViewLbl">3D</span></button>
+      <button id="btnCam" title="Reset camera"><i>🎥</i><span>Reset cam</span></button>
+    </div>
     <div id="view3d" hidden></div>
     <svg id="board" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet" role="img" aria-label="PC case"></svg>
     <div id="status">Welcome! Pick a level to start.</div>

@@ -23,3 +23,9 @@ Scoring is out of 1000. Mistakes (-50), hints (-100) and time over par cost poin
 
 ## 3D view
 The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline). Drag to orbit, scroll or pinch to zoom, and drag parts from the tray onto the case. The 🧊 button switches to the lightweight 2D board, which is also used automatically if WebGL is unavailable. 3D code is in `view3d.js`.
+
+## Tools, manual assembly and the Real World track
+- **Tool bar** (on the build area): Hand, ESD strap, Screwdriver (tap again to switch tighten/loosen), Thermal paste, Flip PSU fan, 3D/2D view, Reset camera.
+- Parts only install into their own matching slot (wrong drops are refused). Parts must also be screwed down; cables are plugged in at BOTH ends (device and PSU port); the CPU needs thermal paste; the monitor needs a video cable on the graphics card (or the motherboard when there is no card).
+- Power On shows partial symptoms (fans spin, monitor says NO SIGNAL) or full lights, RGB fans and a desktop when everything works.
+- **Real World levels (11-15)** use real product names (CPUs, boards, GPUs, coolers, PSUs of ATX/SFX size, cases) with approximate prices and budgets. Specs and prices are approximate teaching values, not buying advice. No logos are used.
