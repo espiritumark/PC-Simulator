@@ -149,6 +149,7 @@ function build(id, p, w, h, S) {
 function buildCase(p, S) {
   const g = new THREE.Group(), fr = M(0x334155), W = 18.5, H = 14, D = 5.0;
   g.add(box(W, H, .15, M(0x0f172a), 0, 0, -.15));
+  g.add(box(W, H, .06, M(0x0b1220), 0, 0, -1.05)); g.add(box(W, .1, .9, M(0x1e293b), 0, H / 2, -1.05)); g.add(box(W, .1, .9, M(0x1e293b), 0, -H / 2, -1.05));   // rear cover: cable space behind the tray
   g.add(box(W, .3, D, fr, 0, H / 2, -.15)); g.add(box(W, .3, D, fr, 0, -H / 2, -.15));
   g.add(box(.3, H, D, fr, -W / 2, 0, -.15)); g.add(box(.3, H, D, M(0x7aa7d8, { transparent: true, opacity: .2, depthWrite: false, roughness: .2 }), W / 2, 0, -.15));
   g.add(box(1.4, .3, 3, M(0x1e293b), -7, -H / 2 - .3, -.15)); g.add(box(1.4, .3, 3, M(0x1e293b), 7, -H / 2 - .3, -.15));
@@ -212,7 +213,13 @@ function placeholder(id, w, h, d, hot, text, color) {
   mat.userData.own = true; const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.z = d / 2; g.add(m);
   const lm = new THREE.LineBasicMaterial({ color: hot ? 0x4ade80 : 0x64748b }); lm.userData.own = true;
   const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), lm); e.position.z = d / 2; e.raycast = () => {}; g.add(e);
-  if (hot) hotMats.push(mat);
+  if (hot) {
+    hotMats.push(mat);
+    // soft pulsing halo so small targets (ports, plugs, screws' sockets) are easy to spot
+    const hm = new THREE.MeshBasicMaterial({ color: color || 0x4ade80, transparent: true, opacity: .25, depthWrite: false, blending: THREE.AdditiveBlending });
+    hm.userData.own = true; hotMats.push(hm);
+    const halo = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .7) + .5, Math.max(h, .7) + .5, d + .3), hm); halo.position.z = d / 2; halo.raycast = () => {}; g.add(halo);
+  }
   if (text && (Math.min(w, h) > .35 || w > 1.6 || h > 1.6)) { const l = label(text, w * .9, h * .9, '#94a3b8'); l.position.z = d + .02; g.add(l); }
   g.userData.slot = id; return g;
 }
@@ -260,7 +267,13 @@ function sync(S, isHot, infoSlot) {
       if (infoSlot === id) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .12, h + .12, (DEPTH[d.cat] || .2) + .12)), new THREE.LineBasicMaterial({ color: 0x38bdf8 })); e.material.userData.own = true; e.position.set(0, 0, (DEPTH[d.cat] || .2) / 2); e.raycast = () => {}; g.add(e); }
       if (PORT_SLOTS.includes(id) && sl.psu) {
         const pr = portRect(id, sl), px = wx(pr.x + pr.w / 2), py = wy(pr.y + pr.h / 2), plugged = S.plugs[id];
-        CG.add(cable(plugged ? [V(cx, cy, .2), V(cx, cy, 2.2), V(cx + (px - cx) * .3, cy + (py - cy) * .3, 3.4 + k * .3), V(cx + (px - cx) * .7, cy + (py - cy) * .7 - .3, 3.4 + k * .3), V(px, py, 2.4)] :
+        // cable management: the lead dives through a grommet hole in the motherboard tray, runs BEHIND the tray and comes out above the PSU
+        const mr = slotRect('mobo', sl), bl = wx(mr.x) - .75, br = wx(mr.x + mr.w) + .75;
+        const gx = id === 'cpuPwr' ? bl : id === 'sataCable' ? cx - 1.3 : br, gy = cy, hx = px, hy2 = wy(psuR.y) + .55, zb = -.55 - k * .12;
+        if (plugged) {
+          [[gx, gy], [hx, hy2]].forEach(([x, y]) => { const gm = box(.5, .9, .05, M(0x020617, { metalness: 0 }), x - .25, y - .45, 0); gm.raycast = () => {}; CG.add(gm); const rim = box(.62, 1.02, .03, M(0x475569), x - .31, y - .51, 0); rim.raycast = () => {}; CG.add(rim); });
+        }
+        CG.add(cable(plugged ? [V(cx, cy, .2), V((cx + gx) / 2, cy, .35), V(gx, gy, .3), V(gx, gy, -.2), V(gx, gy - .3, zb), V((gx + hx) / 2, (gy + hy2) / 2, zb), V(hx, hy2 + .3, zb), V(hx, hy2, -.2), V(hx, hy2, .35), V(hx, py + 1.1, 1.8), V(px, py, 2.4)] :
           [V(cx, cy, .2), V(cx, cy, .9), V(cx + .4, Math.max(-6.3, cy - .5), 1.5), V(cx + .8, Math.max(-6.4, cy - 1.0), 1.7)], CABLE_COL[id], id, -6.6)); k++;
         const pg = plugged ? box(pr.w / U, pr.h / U, .2, M(CABLE_COL[id], { metalness: 0 }), px, py, 2.2) : placeholder('port:' + id, pr.w / U, pr.h / U, .15, true, '', 0xf59e0b);
         if (plugged) pg.userData.slot = 'port:' + id; else pg.position.set(px, py, 2.2);
