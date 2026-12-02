@@ -9,7 +9,7 @@ const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save
 
 let S = null, timerH = 0, drag = null, use3d = false, finishT = 0;
 const v3 = $('#view3d'), board = $('#board'), tray = $('#tray'), statusEl = $('#status'), modal = $('#modal'), menu = $('#menu'), ghost = $('#ghost'), side = $('#side');
-const CABLE_COL = { atx: '#eab308', cpuPwr: '#f97316', pcie: '#ef4444', sataCable: '#38bdf8', videoGpu: '#a3e635', videoMobo: '#a3e635' };
+const CABLE_COL = { atx: '#eab308', cpuPwr: '#f97316', pcie: '#ef4444', sataCable: '#38bdf8', videoGpu: '#a3e635', videoMobo: '#a3e635', pcCord: '#e2e8f0', monCord: '#94a3b8' };
 const TOOL_TIPS = {
   hand: 'Hand: tap parts to inspect them. Drag parts from the tray onto the case.',
   screw: 'Screwdriver: tap an installed part to turn one screw. Tap 🪛 again to switch tighten / loosen.',
@@ -90,10 +90,10 @@ function drawPart(p, w, h, ico) {
       else if (pw === 'partial') g += txt(w / 2, h * .4, h * .12, 'NO SIGNAL', '#f87171');
       return g + `<rect x="${w * .43}" y="${h * .77}" width="${w * .14}" height="${h * .1}" fill="#475569"/><rect x="${w * .3}" y="${h * .87}" width="${w * .4}" height="${h * .07}" rx="2" fill="#64748b"/>` + (ico ? txt(w / 2, h * .4, h * .2, 'MON', '#64748b') : '');
     }
-    case 'atx': case 'cpuPwr': case 'pcie': case 'sataCable': case 'video': {
+    case 'atx': case 'cpuPwr': case 'pcie': case 'sataCable': case 'video': case 'pcCord': case 'monCord': {
       const col = p.cat === 'video' ? '#a3e635' : CABLE_COL[p.cat];
       return `<rect width="${w}" height="${h}" rx="3" fill="${col}" stroke="#0f172a" stroke-width="1.5"/>` +
-        (p.cat === 'video' ? txt(w / 2, h * .62, Math.min(11, h * .4), 'HDMI', '#0f172a') :
+        (p.cat === 'video' ? txt(w / 2, h * .62, Math.min(11, h * .4), 'HDMI', '#0f172a') : (p.cat === 'pcCord' || p.cat === 'monCord') ? txt(w / 2, h * .68, Math.min(11, h * .5), 'AC', '#0f172a') :
          h > w ? [0, 1, 2, 3, 4, 5].map(i => `<rect x="${w * .2}" y="${h * (.07 + i * .15)}" width="${w * .6}" height="${h * .09}" fill="#0f172a"/>`).join('') :
          [0, 1, 2, 3].map(i => `<rect x="${w * (.08 + i * .22)}" y="${h * .2}" width="${w * .14}" height="${h * .6}" fill="#0f172a"/>`).join(''));
     }
@@ -104,19 +104,21 @@ const natural = cat => { const s = SLOTS[Object.keys(SLOTS).find(k => SLOTS[k].c
 const iconSvg = pid => { const p = PARTS[pid], [w, h] = natural(p.cat); return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" preserveAspectRatio="xMidYMid meet">${drawPart(p, w, h, true)}</svg>`; };
 
 /* ---------------- state ---------------- */
-const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, orient: S.orient });
+const ctx = () => ({ plugs: S.plugs, screws: S.screws, pasted: S.pasted, orient: S.orient, mains: S.mains });
 function startLevel(id) {
   const L = LEVELS.find(l => l.id === id), su = L.setup();
   clearInterval(timerH); clearTimeout(finishT);
   S = { L, slots: { ...(su.pre || {}) }, inv: [...(su.pool || [])], sel: null, info: null, strap: !!L.strapOn, strapWarned: false, mistakes: 0, hints: 0,
         t0: Date.now(), booted: false, power: 'off', done: false, lastDiag: null, tool: 'hand', screwDir: 'in' };
   const c = fullCtx(S.slots); if (su.patch) su.patch(c);
-  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, orient: c.orient });
+  Object.assign(S, { plugs: c.plugs, screws: c.screws, pasted: c.pasted, orient: c.orient, mains: c.mains, turns: {} });
+  Object.keys(SCREWS).forEach(k => { if (S.slots[k]) S.turns[k] = Array.from({ length: SCREWS[k] }, (_, i) => i < (S.screws[k] || 0) ? TURNS : 0); });
+  if (L.mode === 'teardown') { S.power = 'on'; S.booted = true; }
   timerH = setInterval(hud, 1000);
   menu.hidden = true; modal.hidden = true; side.classList.remove('open');
   refresh();
-  say(L.mode === 'teardown' ? '🧤 Safety first! Put on the anti-static strap (tool bar), then unplug, unscrew and remove parts in a safe order.' :
-      L.guided ? '🧤 Safety first! Tap the glove in the tool bar to put on your anti-static strap, then follow the glowing steps.' :
+  say(L.mode === 'teardown' ? '⏻ This PC is running and plugged in. Press POWER OFF, unplug it from the wall, put on the strap, then unplug, unscrew and remove parts.' :
+      L.guided ? '🧤 Safety first! Tap the glove in the tool bar to put on your anti-static strap, then follow the glowing steps. (Tip: tap ❓ for how to play.)' :
       L.mode === 'fix' ? 'This PC is not working. Press POWER ON to see the symptoms, then fix it. Tools are in the tool bar.' :
       'Drag parts onto the glowing slots. Use the tool bar for screws, paste and the anti-static strap.', 'good');
 }
@@ -130,13 +132,22 @@ function hud() {
   $('#score').textContent = S.L.mode === 'sandbox' ? '∞' : calcScore();
   $('#miss').textContent = '✖ ' + S.mistakes;
   $('#lvlTitle').textContent = `${S.L.icon} ${S.L.title}`;
-  $('#btnPower').style.display = S.L.mode === 'teardown' ? 'none' : '';
+  const on = S.power !== 'off';
+  $('#btnPower').style.display = S.L.mode === 'teardown' && !on ? 'none' : '';
+  $('#btnPower').textContent = on ? '⏻ POWER OFF' : '⏻ POWER ON'; $('#btnPower').classList.toggle('off', on);
   $('#btnMute').textContent = save.mute ? '🔇' : '🔊';
 }
 function say(msg, kind = '') { statusEl.textContent = msg; statusEl.className = kind; void statusEl.offsetWidth; }
 function mistake(msg, count = true) { if (count && S.L.mode !== 'sandbox') S.mistakes++; say('✖ ' + msg, 'bad'); sfx.bad(); hud(); }
 const wrong = msg => mistake(msg, false);
 const touch = () => { S.power = 'off'; S.booted = false; };
+const INTERNAL = cat => !['monitor', 'video', 'pcCord', 'monCord'].includes(cat);
+function live(cat) {
+  if (S.L.mode === 'sandbox' || !(S.slots.pcCord && S.mains.pcCord) || !INTERNAL(cat)) return false;
+  mistake(S.power !== 'off' ? '⚠ Danger! The PC is switched ON and plugged in. Press POWER OFF, then unplug the power cord from the wall socket before touching anything inside.' :
+    '⚠ Danger! The PC is still plugged into the wall. Unplug its power cord from the wall socket before touching anything inside.');
+  return true;
+}
 function refresh() { renderBoard(); renderTray(); renderSide(); renderTools(); hud(); }
 
 /* ---- guided steps / hints ---- */
@@ -148,7 +159,8 @@ function guideSteps() {
       skip: () => !S.slots[id] && (!S.inv.some(p => PARTS[p].cat === cat) || (id === 'pcie' && !(S.slots.gpu && PARTS[S.slots.gpu].spec.cable))) });
     if (SCREWS[id]) st.push({ text: `Screw the ${nm} down: pick the 🪛 screwdriver and tap it until all ${SCREWS[id]} screws are tight.`, tool: 'screw', done: () => (S.screws[id] || 0) >= SCREWS[id], skip: () => !S.slots[id] });
     if (id === 'cpu') st.push({ text: 'Apply thermal paste: pick the 🧴 tool and tap the CPU.', tool: 'paste', done: () => S.pasted, skip: () => !S.slots.cpu });
-    if (PORT_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing port on the PSU.`, port: id, done: () => !!S.plugs[id], skip: () => !S.slots[id] });
+    if (PORT_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing port on the PSU (drag the cable end to the port).`, port: id, done: () => !!S.plugs[id], skip: () => !S.slots[id] });
+    if (WALL_SLOTS.includes(id)) st.push({ text: `Plug the other end of the ${nm} into the glowing wall socket (drag it there).`, port: 'outlet', done: () => !!S.mains[id], skip: () => !S.slots[id] });
   });
   return st;
 }
@@ -157,6 +169,7 @@ const nextStep = () => S.L.guided ? guideSteps().find(s => !s.done() && !(s.skip
 /* ---------------- rendering ---------------- */
 function isHot(id) {
   if (id.startsWith('port:')) { const k = id.slice(5); return !!S.slots[k] && !S.plugs[k]; }
+  if (id.startsWith('outlet:')) { const k = id.slice(7); return !!S.slots[k] && !S.mains[k]; }
   const sel = S.sel && PARTS[S.sel];
   if (sel && sel.cat === SLOTS[id].cat && !S.slots[id]) return true;
   const n = nextStep(); return !!(n && n.slot === id && !S.slots[id]);
@@ -192,7 +205,11 @@ function renderBoard() {
   if (sl.cpu && S.pasted && !sl.cooler) { const [x, y] = ctr(slotRect('cpu', sl)); h += `<circle cx="${x}" cy="${y}" r="13" fill="#e2e8f0" opacity=".85" pointer-events="none"/>`; }
   Object.keys(SCREWS).forEach(id => {
     if (!sl[id]) return;
-    screwPts(id, slotRect(id, sl)).slice(0, SCREWS[id]).forEach(([x, y], i) => { h += `<circle class="scr ${i < (S.screws[id] || 0) ? 'in' : 'out'}" cx="${x}" cy="${y}" r="5" pointer-events="none"/>`; });
+    screwPts(id, slotRect(id, sl)).slice(0, SCREWS[id]).forEach(([x, y], i) => {
+      const t = (S.turns[id] || [])[i] || 0;
+      h += `<g data-scr="${id}:${i}" transform="translate(${x} ${y})" pointer-events="none"><circle class="scr ${t >= TURNS ? 'in' : 'out'}" r="5.5"/><line x1="-3.6" x2="3.6" stroke="#0f172a" stroke-width="1.8" transform="rotate(${t * 120})"/>` +
+        (t > 0 && t < TURNS ? `<circle r="8.5" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="${(t / TURNS * 53).toFixed(1)} 60" transform="rotate(-90)"/>` : '') + `</g>`;
+    });
   });
   PORT_SLOTS.forEach(k => {
     if (!sl[k]) return;
@@ -205,6 +222,17 @@ function renderBoard() {
     if (!sl[k] || !sl.monitor) return;
     const [cx, cy] = ctr(slotRect(k, sl)), m = slotRect('monitor', sl);
     h += `<path d="M${cx} ${cy} C${cx - 20} ${cy + 130} ${m.x - 40} ${m.y + m.h + 60} ${m.x + m.w / 2} ${m.y + m.h}" stroke="${CABLE_COL[k]}" stroke-width="4" fill="none" opacity=".85" pointer-events="none"/>`;
+  });
+  const op = OUTLET_PANEL;
+  h += `<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="8" fill="#e2e8f0" opacity=".1" stroke="#64748b" stroke-dasharray="4 4" pointer-events="none"/>` + txt(op.x + op.w / 2, op.y - 5, 10, 'WALL SOCKET (outside the PC)', '#94a3b8', 'pointer-events="none"');
+  WALL_SLOTS.forEach(c => {
+    const o = outletRect(c), has = !!sl[c], plugged = has && S.mains[c], [ox, oy] = ctr(o);
+    if (has) {
+      const [cx, cy] = ctr(slotRect(c, sl));
+      h += `<path d="${plugged ? `M${cx} ${cy} Q${ox} ${cy} ${ox} ${oy}` : `M${cx} ${cy} q-4 26 -14 34`}" stroke="${CABLE_COL[c]}" stroke-width="4" fill="none" ${plugged ? '' : 'stroke-dasharray="5 4"'} opacity=".85" pointer-events="none"/>`;
+    }
+    h += `<rect class="port ${plugged ? 'plugged' : has ? 'hot' : ''}" ${has ? `data-slot="outlet:${c}"` : ''} x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" style="${plugged ? 'fill:' + CABLE_COL[c] : ''}"/>` +
+      `<text class="slbl" x="${ox}" y="${oy + 4}" style="font-size:11px;${plugged ? 'fill:#0f172a' : ''}">${c === 'pcCord' ? 'PC' : 'MONITOR'}</text>`;
   });
   board.innerHTML = h + '</g>';
 }
@@ -245,6 +273,7 @@ function renderSide() {
   if (i.slot) {
     if (SCREWS[i.slot]) extra += `<p>🔩 Screws: <b>${S.screws[i.slot] || 0} / ${SCREWS[i.slot]}</b></p>`;
     if (PORT_SLOTS.includes(i.slot)) extra += `<p>🔌 PSU end: <b>${S.plugs[i.slot] ? 'plugged in' : 'NOT plugged in'}</b></p>`;
+    if (WALL_SLOTS.includes(i.slot)) extra += `<p>🔌 Wall socket: <b>${S.mains[i.slot] ? 'plugged in' : 'NOT plugged in'}</b></p>`;
     if (i.slot === 'psu') extra += `<p>🌀 Fan faces: <b>${S.orient.psu}</b></p>`;
     if (i.slot === 'cpu') extra += `<p>🧴 Thermal paste: <b>${S.pasted ? 'applied' : 'none'}</b></p>`;
   }
@@ -265,17 +294,19 @@ function strapOK() {
 }
 function tryPlace(pid, sid) {
   if (S.done || S.L.mode === 'teardown') return;
+  if (live(PARTS[pid].cat)) return;
   if (!strapOK()) return;
   const prob = fitProblem(sid, pid, S.slots);
   if (prob) { mistake(prob, !(S.L.guided && SLOTS[sid].req.some(r => !S.slots[r]))); return; }
   const cat = PARTS[pid].cat;
   S.slots[sid] = pid; S.inv = S.inv.filter(x => x !== pid); S.sel = null; touch();
-  if (SCREWS[sid]) S.screws[sid] = 0;
+  if (SCREWS[sid]) { S.screws[sid] = 0; S.turns[sid] = Array(SCREWS[sid]).fill(0); }
+  if (WALL_SLOTS.includes(sid)) S.mains[sid] = false;
   if (PORT_SLOTS.includes(sid)) S.plugs[sid] = false;
   if (cat === 'cpu') S.pasted = false;
   if (cat === 'psu') S.orient.psu = 'down';
   sfx.click();
-  say(`✔ ${PARTS[pid].name} installed.` + (SCREWS[sid] ? ' Now fasten it with the 🪛 screwdriver.' : '') + (PORT_SLOTS.includes(sid) ? ' Now plug the other end into the glowing PSU port.' : '') +
+  say(`✔ ${PARTS[pid].name} installed.` + (SCREWS[sid] ? ' Now fasten it: choose 🪛 and HOLD it on the part until every screw is tight.' : '') + (PORT_SLOTS.includes(sid) ? ' Now drag its other end to the glowing PSU port.' : '') + (WALL_SLOTS.includes(sid) ? ' Now drag its other end to the glowing wall socket.' : '') +
     (cat === 'cpu' ? ' Apply thermal paste (🧴) before fitting the cooler.' : '') + (cat === 'psu' && psuNeed(S.slots) === 'up' ? ' This case needs the PSU fan facing UP: use the 🔄 tool.' : '') +
     (cat === 'video' ? (sid === 'videoGpu' ? ' Good: the card outputs the picture.' : ' Using the motherboard port.') : ''), 'good');
   setInfo(pid, sid); refresh();
@@ -284,38 +315,79 @@ function tryRemove(sid) {
   if (S.done || !S.slots[sid] || sid === 'case') return;
   const deps = dependents(sid, S.slots);
   if (deps.length) { mistake(`Remove the ${CATS[SLOTS[deps[0]].cat]} first - it is attached to or sits on this part.`); return; }
+  if (live(SLOTS[sid].cat)) return;
   if (!strapOK()) return;
-  if ((S.screws[sid] || 0) > 0) { mistake('Unscrew it first: choose the 🪛 tool and switch it to "Loosen".'); return; }
-  if (S.plugs[sid]) { mistake('Unplug the PSU end first: tap the cable\'s port on the PSU.'); return; }
-  const pid = S.slots[sid]; delete S.slots[sid]; delete S.screws[sid]; delete S.plugs[sid]; S.inv.push(pid); touch(); S.info = null;
+  if ((S.screws[sid] || 0) > 0 || (S.turns[sid] || []).some(v => v > 0)) { mistake('Unscrew it first: the screwdriver is now set to "Loosen" - hold it on the part until every screw is out.'); S.tool = 'screw'; S.screwDir = 'out'; renderTools(); return; }
+  if (S.plugs[sid]) { mistake('Unplug the PSU end first: drag the cable end away, or tap its port on the PSU.'); return; }
+  if (S.mains[sid]) { mistake('Unplug it from the wall socket first.'); return; }
+  const pid = S.slots[sid]; delete S.slots[sid]; delete S.screws[sid]; delete S.turns[sid]; delete S.plugs[sid]; delete S.mains[sid]; S.inv.push(pid); touch(); S.info = null;
   if (sid === 'cpu') S.pasted = false;
   sfx.click(); say(`Removed ${PARTS[pid].name}.`, 'good'); refresh(); side.classList.remove('open');
   if (S.L.mode === 'teardown' && S.L.req(S.slots, S).every(r => r.ok)) finish();
 }
 function tapPort(k) {
   if (!S.slots[k]) return;
+  if (live('x')) return;
   if (!strapOK()) return;
   S.plugs[k] = !S.plugs[k]; touch(); sfx.click();
   say(S.plugs[k] ? `🔌 ${CATS[SLOTS[k].cat]} plugged into the PSU.` : `Unplugged the ${CATS[SLOTS[k].cat]} from the PSU.`, 'good'); setInfo(S.slots[k], k); refresh();
 }
-function tapScrew(id) {
-  const n = SCREWS[id];
-  if (id === 'case' || !n) return say('This part has no screws.');
+function plugPsu(k, quiet) {
+  if (!S.slots[k] || S.plugs[k]) return;
+  if (live('x')) return;
   if (!strapOK()) return;
-  const cur = S.screws[id] || 0;
-  if (S.screwDir === 'in') { if (cur >= n) return say('All screws are already tight.'); S.screws[id] = cur + 1; }
-  else { if (cur <= 0) return say('No screws left to remove.'); S.screws[id] = cur - 1; }
-  touch(); sfx.tick(); say(`🔩 ${CATS[SLOTS[id].cat]}: ${S.screws[id]} / ${n} screws ${S.screws[id] === n ? '- fully tight!' : ''}`, S.screws[id] === n ? 'good' : ''); setInfo(S.slots[id], id); refresh();
+  S.plugs[k] = true; touch(); sfx.click(); say(`🔌 ${CATS[SLOTS[k].cat]} plugged into the PSU.`, 'good'); setInfo(S.slots[k], k); refresh();
+}
+const drv = $('#driver');
+let hold = null;
+function placeDriver(id, i) {
+  let p = null;
+  if (use3d) p = View3D.screwScreen(id, i);
+  else { const el = document.querySelector(`[data-scr="${id}:${i}"]`); if (el) { const r = el.getBoundingClientRect(); p = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; } }
+  if (!p) return;
+  drv.style.left = p.x + 'px'; drv.style.top = p.y + 'px'; drv.classList.remove('on'); void drv.offsetWidth; drv.classList.add('on');
+}
+function turnScrew(id) {
+  const n = SCREWS[id];
+  if (id === 'case' || !n) { say('This part has no screws.'); return false; }
+  if (live('x')) return false;
+  if (!strapOK()) return false;
+  const t = S.turns[id] || (S.turns[id] = Array(n).fill(0));
+  let i;
+  if (S.screwDir === 'in') { i = t.findIndex(v => v < TURNS); if (i < 0) { say('All screws are already tight.', 'good'); return false; } t[i]++; }
+  else { i = t.length - 1 - [...t].reverse().findIndex(v => v > 0); if (i >= t.length) { say('No screws left to remove.'); return false; } t[i]--; }
+  S.screws[id] = t.filter(v => v >= TURNS).length; touch();
+  const allIn = S.screws[id] === n && t.every(v => v >= TURNS), allOut = t.every(v => v === 0);
+  tone(t[i] >= TURNS ? 1300 : 700 + t[i] * 120, .05, 'square', 0, .035);
+  say(`🔩 ${CATS[SLOTS[id].cat]}: screw ${i + 1} of ${n}, turn ${t[i]} / ${TURNS}` + (S.screwDir === 'in' && t[i] >= TURNS ? ' - tight!' : '') + (allIn && S.screwDir === 'in' ? ' ✔ ALL screws are tight' : '') + (allOut && S.screwDir === 'out' ? ' ✔ all screws are out' : ''), allIn && S.screwDir === 'in' ? 'good' : '');
+  setInfo(S.slots[id], id); refresh(); placeDriver(id, i);
+  return !(S.screwDir === 'in' ? allIn : allOut);
+}
+function stopHold() { if (hold) { clearInterval(hold.t); hold = null; } setTimeout(() => { if (!hold) drv.classList.remove('on'); }, 260); }
+function startHold(id) {
+  stopHold();
+  const step = () => { if (!turnScrew(id)) stopHold(); };
+  hold = { t: setInterval(step, 340) }; step();
+}
+function tapOutlet(c) {
+  if (!S.slots[c]) return;
+  S.mains[c] = !S.mains[c]; touch(); sfx.click();
+  say(S.mains[c] ? `🔌 ${CATS[c]} plugged into the wall socket.` + (c === 'pcCord' ? ' The PC now has mains power: never open it while it is plugged in!' : '') :
+    `Unplugged the ${CATS[c]} from the wall.` + (c === 'pcCord' ? ' Now it is safe to open the PC.' : ''), 'good');
+  setInfo(S.slots[c], c); refresh();
 }
 function tapPaste(id) {
   if (id !== 'cpu') return wrong('Thermal paste goes on the CPU only.');
+  if (live('x')) return;
   if (S.slots.cooler) return wrong('Remove the cooler first - paste goes between the CPU and the cooler.');
+  if (live('x')) return;
   if (!strapOK()) return;
   if (S.pasted) return say('The CPU already has thermal paste.');
   S.pasted = true; touch(); sfx.click(); say('🧴 Thermal paste applied. Now fit the cooler.', 'good'); setInfo(S.slots.cpu, 'cpu'); refresh();
 }
 function tapRotate(id) {
   if (id !== 'psu') return wrong('Only the power supply can be flipped.');
+  if (live('x')) return;
   if (!strapOK()) return;
   S.orient.psu = S.orient.psu === 'down' ? 'up' : 'down'; touch(); sfx.click();
   const good = psuNeed(S.slots) === S.orient.psu;
@@ -340,6 +412,7 @@ function toggleSel(id) {
 function onSlotTap(id) {
   if (!S || S.done) return;
   if (id && id.startsWith('port:')) return tapPort(id.slice(5));
+  if (id && id.startsWith('outlet:')) return tapOutlet(id.slice(7));
   if (S.sel) {
     const p = PARTS[S.sel];
     if (!id) return wrong('Tap one of the glowing slots.');
@@ -347,7 +420,7 @@ function onSlotTap(id) {
     return tryPlace(S.sel, id);
   }
   if (!id || !S.slots[id]) return;
-  if (S.tool === 'screw') return tapScrew(id);
+  if (S.tool === 'screw') return;
   if (S.tool === 'paste') return tapPaste(id);
   if (S.tool === 'rotate') return tapRotate(id);
   setInfo(S.slots[id], id); renderBoard(); side.classList.add('open');
@@ -360,6 +433,11 @@ document.addEventListener('click', e => {
   if (act === 'remove') tryRemove(a.dataset.slot);
   else if (act === 'menu') showMenu();
   else if (act === 'close') modal.hidden = true;
+  else if (act === 'closeMenu') menu.hidden = true;
+  else if (act === 'help') showHelp(0);
+  else if (act === 'helpClose') { help.hidden = true; save.helpSeen = true; persist(); }
+  else if (act === 'helpNext') showHelp(hp + 1);
+  else if (act === 'helpPrev') showHelp(hp - 1);
   else if (act === 'play') startLevel(+a.dataset.lv);
   else if (act === 'retry') startLevel(S.L.id);
 });
@@ -377,23 +455,42 @@ function svgSlotAt(cx, cy) {
   }
   const c = SLOTS.case.abs; return q.x > c.x && q.x < c.x + c.w && q.y > c.y && q.y < c.y + c.h ? 'case' : null;
 }
-const slotAt = (x, y) => use3d ? View3D.pick(x, y) : svgSlotAt(x, y);
 const overBoard = (x, y) => { const r = (use3d ? v3 : board).getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-const validTarget = (k, p) => !!(k && !k.startsWith('port:') && SLOTS[k].cat === p.cat && !S.slots[k]);
+function svgToClient(x, y) { const pt = board.createSVGPoint(); pt.x = x; pt.y = y; const q = pt.matrixTransform(board.getScreenCTM()); return { x: q.x, y: q.y }; }
+function slotCenter(k) {
+  if (use3d) return View3D.slotScreen(k);
+  const r = k === 'case' ? SLOTS.case.abs : slotRect(k, S.slots); return svgToClient(r.x + r.w / 2, r.y + r.h / 2);
+}
+const SNAP = 90;   // px: how close the DEVICE must be to its slot
+/* The dragged device (drawn centred on the pointer) snaps to the nearest valid slot of its own type. */
+function dropSlot(x, y, p) {
+  let best = null, bd = 1e9;
+  Object.keys(SLOTS).forEach(k => {
+    const d = SLOTS[k];
+    if (d.cat !== p.cat || S.slots[k] || !d.req.every(q => S.slots[q])) return;
+    const c = slotCenter(k); if (!c) return;
+    if (k === 'case') { best = { k, c, d: 0 }; bd = 0; return; }
+    const dist = Math.hypot(c.x - x, c.y - y);
+    if (dist < bd) { bd = dist; best = { k, c, d: dist }; }
+  });
+  return best && best.d <= (best.k === 'case' ? 1e9 : SNAP) ? best : null;
+}
 tray.addEventListener('pointerdown', e => {
   const c = e.target.closest('.card'); if (!c || !S) return;
-  drag = { id: c.dataset.id, x: e.clientX, y: e.clientY, on: false, card: c };
+  drag = { id: c.dataset.id, x: e.clientX, y: e.clientY, on: false, card: c, target: null };
 });
 window.addEventListener('pointermove', e => {
   if (!drag) return;
   if (!drag.on) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) return;
     drag.on = true; S.tool = 'hand'; S.sel = drag.id; drag.card.classList.add('drag'); ghost.innerHTML = iconSvg(drag.id); ghost.style.display = 'block';
-    setInfo(drag.id, null); renderBoard(); renderTools(); say('Drop it on a glowing slot.');
+    setInfo(drag.id, null); renderBoard(); renderTools(); say('Line the part up with a glowing slot: it snaps in when it is close enough.');
   }
-  ghost.style.transform = `translate(${e.clientX - 55}px,${e.clientY - 60}px)`;
-  const ob = overBoard(e.clientX, e.clientY), ok = ob && validTarget(slotAt(e.clientX, e.clientY), PARTS[drag.id]);
-  ghost.classList.toggle('ok', !!ok); ghost.classList.toggle('bad', ob && !ok);
+  const ob = overBoard(e.clientX, e.clientY), t = ob ? dropSlot(e.clientX, e.clientY, PARTS[drag.id]) : null;
+  const gx = t && t.c ? t.c.x : e.clientX, gy = t && t.c ? t.c.y : e.clientY;
+  ghost.style.transform = `translate(${gx - 55}px,${gy - 42}px)`;
+  ghost.classList.toggle('ok', !!t); ghost.classList.toggle('bad', ob && !t);
+  drag.target = t && t.k;
 });
 function endDrag(e, cancel) {
   if (!drag) return;
@@ -402,14 +499,69 @@ function endDrag(e, cancel) {
   ghost.style.display = 'none'; ghost.classList.remove('ok', 'bad');
   const p = PARTS[d.id]; S.sel = null;
   if (!cancel && overBoard(e.clientX, e.clientY)) {
-    const k = slotAt(e.clientX, e.clientY);
-    if (validTarget(k, p)) return tryPlace(d.id, k);
-    wrong(k && S.slots[k] && SLOTS[k].cat === p.cat ? 'That slot is already taken.' : `Not there! The ${p.name} only goes in its own glowing slot.`);
+    if (d.target) return tryPlace(d.id, d.target);
+    wrong(`Not there! Line the ${p.name} up with a glowing slot of its own type - it snaps in when it is close enough.`);
   }
   refresh();
 }
 window.addEventListener('pointerup', e => endDrag(e, false));
 window.addEventListener('pointercancel', e => endDrag(e, true));
+
+/* ---- hold-to-turn screws and click-and-drag cables ---- */
+let wire = null;
+const wireSvg = $('#wire'), wirePath = $('#wire path');
+function wireInfo(id) {
+  if (!id) return null;
+  if (id.startsWith('port:')) return { side: 'psu', k: id.slice(5) };
+  if (id.startsWith('outlet:')) return { side: 'wall', k: id.slice(7) };
+  if (S.slots[id] && PORT_SLOTS.includes(id)) return { side: 'cable', k: id, kind: 'psu' };
+  if (S.slots[id] && WALL_SLOTS.includes(id)) return { side: 'cable', k: id, kind: 'wall' };
+  return null;
+}
+const wireOK = (a, b) => !!(a && b && a.k === b.k && ((a.side === 'cable' && a.kind === b.side) || (b.side === 'cable' && b.kind === a.side)));
+function elCenter(id) {
+  if (use3d) return View3D.slotScreen(id);
+  const el = board.querySelector(`[data-slot="${id}"]`); if (!el) return null;
+  const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+function slotAtPoint(x, y) {
+  if (use3d) return View3D.pick(x, y);
+  const el = document.elementFromPoint(x, y), d = el && el.closest && el.closest('[data-slot]'); return d && d.dataset.slot;
+}
+function onDown(id, e) {
+  if (!S || S.done || S.sel || !modal.hidden || !menu.hidden) return false;
+  if (S.tool === 'screw') { if (id && S.slots[id] && SCREWS[id]) { startHold(id); return true; } return false; }
+  if (S.tool !== 'hand') return false;
+  const w = wireInfo(id); if (!w) return false;
+  const c = elCenter(id); if (!c) return false;
+  wire = { id, w, x0: c.x, y0: c.y, moved: false, col: CABLE_COL[w.k] || '#e2e8f0' };
+  return true;
+}
+window.addEventListener('pointermove', e => {
+  if (!wire) return;
+  if (Math.hypot(e.clientX - wire.x0, e.clientY - wire.y0) > 8) wire.moved = true;
+  if (!wire.moved) return;
+  const tid = slotAtPoint(e.clientX, e.clientY), ok = wireOK(wire.w, wireInfo(tid)), c = ok && elCenter(tid);
+  const x1 = c ? c.x : e.clientX, y1 = c ? c.y : e.clientY;
+  wirePath.setAttribute('d', `M${wire.x0} ${wire.y0} Q${(wire.x0 + x1) / 2} ${Math.max(wire.y0, y1) + 70} ${x1} ${y1}`);
+  wirePath.setAttribute('stroke', ok ? '#22c55e' : wire.col); wireSvg.classList.add('on');
+});
+function endWire(e) {
+  if (!wire) return;
+  const w = wire; wire = null; wireSvg.classList.remove('on');
+  if (!w.moved) return;                                   // a plain tap: the click handler deals with it
+  const tid = slotAtPoint(e.clientX, e.clientY), b = wireInfo(tid);
+  if (wireOK(w.w, b)) {
+    const k = w.w.k, kind = w.w.side === 'cable' ? w.w.kind : w.w.side;
+    if (kind === 'psu') { if (S.plugs[k]) say('That cable is already plugged into the PSU.'); else plugPsu(k); }
+    else { if (S.mains[k]) say('That cable is already in the wall socket.'); else tapOutlet(k); }
+  } else if (b) wrong('That is not the right socket for this cable. Each cable only fits its own port.');
+  else say('Dropped in mid-air. Drag the cable end onto its glowing socket.');
+}
+board.addEventListener('pointerdown', e => { const el = e.target.closest('[data-slot]'); if (onDown(el && el.dataset.slot, e)) e.preventDefault(); });
+View3D.onDown = onDown;
+window.addEventListener('pointerup', e => { stopHold(); endWire(e); });
+window.addEventListener('pointercancel', e => { stopHold(); endWire(e); });
 
 /* ---------------- header & view buttons ---------------- */
 function setView(on3d) {
@@ -430,7 +582,7 @@ $('#btnHint').onclick = () => {
   if (!S.strap && L.mode !== 'sandbox') msg = 'Put on the 🧤 anti-static strap first (tool bar).';
   else if (L.mode === 'teardown') {
     const k = [...SLOT_ORDER].reverse().find(id => S.slots[id] && id !== 'case' && !dependents(id, S.slots).length);
-    msg = !k ? 'Everything is out!' : S.plugs[k] ? `Unplug the ${CATS[SLOTS[k].cat]} from the PSU (tap its port) - nothing else depends on it.` :
+    msg = S.power !== 'off' ? 'Press the red POWER OFF button first.' : (S.slots.pcCord && S.mains.pcCord) ? 'Unplug the PC power cord from the wall socket before opening it (drag it away or tap the socket).' : !k ? 'Everything is out!' : S.plugs[k] ? `Unplug the ${CATS[SLOTS[k].cat]} from the PSU (tap its port) - nothing else depends on it.` :
       (S.screws[k] || 0) > 0 ? `Loosen the screws on the ${CATS[SLOTS[k].cat]} with the 🪛 tool set to "Loosen".` : `Remove the ${CATS[SLOTS[k].cat]} - nothing depends on it.`;
   } else if (L.mode === 'fix' || L.mode === 'sandbox') {
     const f = S.lastDiag && S.lastDiag.checks.find(c => c.ok === false);
@@ -448,8 +600,13 @@ $('#btnHint').onclick = () => {
 };
 
 /* ---------------- power on ---------------- */
+function powerOff() {
+  S.power = 'off'; sfx.click(); refresh();
+  say(S.slots.pcCord && S.mains.pcCord ? '⏻ PC switched off. It is still plugged in: unplug the power cord from the wall before opening it.' : '⏻ PC switched off.', 'good');
+}
 $('#btnPower').onclick = () => {
   if (!S || S.done || !modal.hidden) return;
+  if (S.power !== 'off') return powerOff();
   const d = diagnose(S.slots, ctx()); S.lastDiag = d; S.power = 'off'; clearTimeout(finishT);
   modal.hidden = false;
   modal.innerHTML = `<div class="dlg"><h2>⏻ Power-On Self Test</h2><div class="term" id="term"></div><div id="res"></div></div>`;
@@ -504,7 +661,7 @@ function finish(warns) {
   persist(); hud(); refresh(); sfx.win(); confetti();
   const next = LEVELS.find(l => l.after === L.id);
   modal.hidden = false;
-  modal.innerHTML = `<div class="dlg"><h2 style="text-align:center">${L.mode === 'teardown' ? '🧹 Teardown complete!' : '🎉 Level complete!'}</h2>
+  modal.innerHTML = `<div class="dlg"><button class="xbtn" data-act="close" aria-label="Close">✕</button><h2 style="text-align:center">${L.mode === 'teardown' ? '🧹 Teardown complete!' : '🎉 Level complete!'}</h2>
     <div class="stars">${[1, 2, 3].map(n => `<span class="${n > stars ? 'off' : ''}">⭐</span>`).join('')}</div>
     <div class="kv"><div><b>${score}</b>score</div><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b>time</div><div><b>${S.mistakes}</b>mistakes</div><div><b>+${xpGain}</b>XP</div></div>
     ${earned.map(k => `<div class="badge">${BADGES[k][0]} New badge: <b>${BADGES[k][1]}</b></div>`).join('')}
@@ -521,7 +678,7 @@ function levelBtn(l) {
 function showMenu() {
   const r = rank(), pct = r.to > r.from ? Math.min(100, (save.xp - r.from) / (r.to - r.from) * 100) : 100;
   menu.hidden = false; modal.hidden = true;
-  menu.innerHTML = `<div class="dlg"><div class="menuHead"><h2>🖥️ PC Builder Lab</h2><b>${r.name} · ${save.xp} XP</b></div><div class="xp"><i style="width:${pct}%"></i></div>
+  menu.innerHTML = `<div class="dlg"><button class="xbtn" data-act="closeMenu" aria-label="Close">✕</button><div class="menuHead"><h2>🖥️ PC Builder Lab</h2><b>${r.name} · ${save.xp} XP</b></div><button class="btn alt" style="margin:0 0 6px" data-act="help">❓ How to play</button><div class="xp"><i style="width:${pct}%"></i></div>
     <div>${Object.keys(BADGES).map(k => `<span class="badge ${save.badges.includes(k) ? '' : 'lock'}" title="${BADGES[k][2]}">${BADGES[k][0]} ${BADGES[k][1]}</span>`).join('')}</div>
     <h3 class="trk">Basics - generic parts</h3>${LEVELS.filter(l => !l.real).map(levelBtn).join('')}
     <h3 class="trk">Real World - real product names, sizes &amp; prices</h3>
@@ -529,6 +686,31 @@ function showMenu() {
     ${S && !S.done ? '<button class="btn alt" onclick="document.getElementById(\'menu\').hidden=true">Resume current level</button>' : ''}
     <p class="muted" style="font-size:12px">Progress is saved in this browser.</p></div>`;
 }
+
+/* ---------------- how to play ---------------- */
+const help = $('#help'); let hp = 0;
+const HELP = [
+  { t: '🎯 Your mission', h: '<p>Build a working PC, repair broken ones and take them apart safely - just like a real technician.</p><ul><li>Every level has a <b>mission list</b> on the right.</li><li>Press <b>⏻ POWER ON</b> to test your PC. A self-test tells you what is wrong.</li><li>Earn <b>⭐ stars</b>, XP and badges. Mistakes and hints cost points.</li></ul>' },
+  { t: '🖱️ Moving parts', h: '<ul><li><b>Drag</b> a part from the tray and line it up with a <b>glowing slot</b>. The device snaps in when it is close. Wrong slot = refused.</li><li>Or <b>tap</b> a part, then tap its glowing slot.</li><li><b>Drag the background</b> to turn the 3D case, scroll or pinch to zoom, 🎥 resets the camera.</li><li><b>Tap an installed part</b> to read about it. Use <b>Remove from case</b> to take it out.</li></ul>' },
+  { t: '⚡ Safety first', h: '<ul><li>🧤 Put on the <b>anti-static strap</b> before touching parts.</li><li>⏻ Press <b>POWER OFF</b>, then <b>unplug the PC from the wall socket</b> before you open or change anything inside.</li><li>Plug it back in only at the end, then power on.</li></ul>' },
+  { t: '🪛 Tools', h: '<ul><li><b>Screwdriver:</b> <u>hold</u> it on a part. Every screw needs several turns to get tight - watch the ring fill. Tap 🪛 again to switch <b>Tighten / Loosen</b>. Loosen all screws to remove a part.</li><li><b>Thermal paste 🧴:</b> tap the CPU before fitting the cooler.</li><li><b>Flip PSU 🔄:</b> turns the PSU fan up or down - match what the case needs.</li><li><b>Hand 🖐️:</b> inspect parts and drag cables.</li></ul>' },
+  { t: '🔌 Cables', h: '<ul><li>Install a cable on its device, then <b>drag its other end</b> to the glowing port on the PSU.</li><li>PC and monitor power cords: drag them to the <b>wall socket</b>.</li><li>HDMI: plug into the <b>graphics card</b> if there is one, otherwise the motherboard.</li><li>A cable plugged in at only one end does nothing!</li></ul>' },
+  { t: '🩺 Reading problems', h: '<ul><li><b>Nothing happens</b> = no power (cord, wall socket, PSU, 24-pin).</li><li><b>Fans spin but "NO SIGNAL"</b> = power is fine, check CPU, RAM, graphics, monitor cable.</li><li><b>Everything works</b> = lights on, fans spinning, desktop on the monitor 🎉</li><li>Stuck? 💡 gives a hint (costs 100 points).</li></ul>' }
+];
+function showHelp(i) {
+  hp = Math.max(0, Math.min(HELP.length - 1, i)); help.hidden = false;
+  const s = HELP[hp], last = hp === HELP.length - 1;
+  help.innerHTML = `<div class="dlg"><button class="xbtn" data-act="helpClose" aria-label="Close">✕</button><h2>${s.t}</h2>${s.h}` +
+    `<div class="dots">${HELP.map((_, n) => `<i class="${n === hp ? 'on' : ''}"></i>`).join('')}</div><div>` +
+    (hp > 0 ? '<button class="btn alt" data-act="helpPrev">◀ Back</button>' : '') + (last ? '<button class="btn" data-act="helpClose">Got it - let\'s build!</button>' : '<button class="btn" data-act="helpNext">Next ▶</button>') + `</div></div>`;
+}
+$('#btnHelp').onclick = () => showHelp(0);
+menu.addEventListener('click', e => { if (e.target === menu) menu.hidden = true; });
+help.addEventListener('click', e => { if (e.target === help) { help.hidden = true; save.helpSeen = true; persist(); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!help.hidden) { help.hidden = true; save.helpSeen = true; persist(); } else if (!menu.hidden) menu.hidden = true; else if (!modal.hidden) modal.hidden = true;
+});
 
 /* ---------------- confetti ---------------- */
 function confetti() {
@@ -547,5 +729,5 @@ if (!View3D.init(v3)) $('#btnView').style.display = 'none';
 View3D.onFail = () => setView(false);
 startLevel(1);
 setView(save.view !== '2d');
-showMenu();
+if (!save.helpSeen) showHelp(0); else showMenu();
 })();

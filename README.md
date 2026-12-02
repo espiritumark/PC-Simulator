@@ -29,3 +29,10 @@ The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline)
 - Parts only install into their own matching slot (wrong drops are refused). Parts must also be screwed down; cables are plugged in at BOTH ends (device and PSU port); the CPU needs thermal paste; the monitor needs a video cable on the graphics card (or the motherboard when there is no card).
 - Power On shows partial symptoms (fans spin, monitor says NO SIGNAL) or full lights, RGB fans and a desktop when everything works.
 - **Real World levels (11-15)** use real product names (CPUs, boards, GPUs, coolers, PSUs of ATX/SFX size, cases) with approximate prices and budgets. Specs and prices are approximate teaching values, not buying advice. No logos are used.
+
+## v3 additions
+- ❓ **How to play** screen (opens on first visit; also in the header and level menu). Level menu and dialogs now have a ✕ button, Esc and click-outside to close.
+- Dragged parts are aligned by the **device**, not the mouse tip: the part is centred on the pointer and snaps to the nearest valid slot of its own type; if it is not close enough the drop is refused.
+- **Screwdriver:** hold it on a part. Each screw takes several turns (progress ring, rotating screw head, screwdriver animation). Loosen mode removes screws so parts can be redone.
+- **Cables are dragged:** drag a cable end onto its PSU port or wall socket (tapping also works).
+- **Wall sockets and power:** PC and monitor power cords plug into a wall socket. Press ⏻ POWER OFF and unplug the PC before touching the inside, or the game flags a safety mistake.
