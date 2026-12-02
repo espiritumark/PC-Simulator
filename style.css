@@ -148,3 +148,5 @@ main{flex:1;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:
 .mini{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:2px 8px}
 .actionsRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.actionsRow .btn{margin:6px 6px 0 0}
 @media print{body>*:not(#teacher){display:none!important}#teacher{position:static;background:#fff;color:#000}.xbtn,.actionsRow,.filters,.tabs{display:none}}
+
+.learn{margin:8px 0;padding:8px 10px;border-left:3px solid #38bdf8;background:rgba(56,189,248,.08);border-radius:6px;font-size:.88em}.learn p{margin:4px 0}

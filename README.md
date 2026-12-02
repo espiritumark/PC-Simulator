@@ -50,3 +50,10 @@ The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline)
 - Thermal paste is applied by press-and-hold; the amount matters (too little or too much fails the self test) and can be wiped off.
 - Case fans (front intake / rear exhaust), keyboard and mouse are parts. PSU fan direction is drawn on the PSU (up/down) with an airflow arrow and floor vents.
 - The 3D camera can orbit freely and pan (right-drag or two fingers).
+
+## v6 additions
+- Cases now differ in size (mini and SFF cases are smaller, full tower is larger) and the side panel is a real step: take it off to work inside, close it at the end. Fix and teardown levels start with the panel on.
+- Rear I/O panel on the case edge: keyboard and mouse USB plugs, motherboard HDMI and graphics-card HDMI are all plugged in manually.
+- Up to four case fans (one rear exhaust, three front intake) with airflow arrows.
+- The info panel teaches what each part does, what it connects to and why it matters.
+- PSU cables are ordered so they no longer cross each other.
