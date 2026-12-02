@@ -254,7 +254,8 @@ function renderBoard() {
     const o = outletRect(c), has = !!sl[c], plugged = has && S.mains[c], [ox, oy] = ctr(o);
     if (has) {
       const [cx, cy] = ctr(slotRect(c, sl));
-      h += `<path d="${plugged ? `M${cx} ${cy} Q${ox} ${cy} ${ox} ${oy}` : `M${cx} ${cy} q-4 26 -14 34`}" stroke="${CABLE_COL[c]}" stroke-width="4" fill="none" ${plugged ? '' : 'stroke-dasharray="5 4"'} opacity=".85" pointer-events="none"/>`;
+      h += `<path d="${plugged ? `M${cx} ${cy} Q${ox} ${cy} ${ox} ${oy}` : `M${cx} ${cy} q-4 26 -14 34`}" stroke="${CABLE_COL[c]}" stroke-width="4" fill="none" opacity=".85" pointer-events="none"/>`;
+      if (!plugged) h += `<g data-slot="${c}"><rect x="${cx - 26}" y="${cy + 26}" width="24" height="16" rx="3" fill="#f8fafc" stroke="#f59e0b" stroke-width="2"/><rect x="${cx - 22}" y="${cy + 42}" width="3" height="6" fill="#cbd5e1"/><rect x="${cx - 9}" y="${cy + 42}" width="3" height="6" fill="#cbd5e1"/></g>`;
     }
     h += `<rect class="port ${plugged ? 'plugged' : has ? 'hot' : ''}" ${has ? `data-slot="outlet:${c}"` : ''} x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" style="${plugged ? 'fill:' + CABLE_COL[c] : ''}"/>` +
       `<text class="slbl" x="${ox}" y="${oy + 4}" style="font-size:11px;${plugged ? 'fill:#0f172a' : ''}">${c === 'pcCord' ? 'PC' : 'MONITOR'}</text>`;
@@ -421,6 +422,7 @@ function tapPaste(id) {
   if (S.slots.cooler) return wrong('Remove the cooler first - paste goes between the CPU and the cooler.');
   if (live('x')) return;
   if (!strapOK()) return;
+  if (!S.locks.cpu) return wrong('Lock the CPU first: press the socket lever down, then apply the paste.');
   if (S.pasted) return say('The CPU already has thermal paste.');
   S.pasted = true; touch(); sfx.click(); say('🧴 Thermal paste applied. Now fit the cooler.', 'good'); setInfo(S.slots.cpu, 'cpu'); refresh();
 }

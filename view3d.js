@@ -201,6 +201,7 @@ function sync(S, isHot, infoSlot) {
         const pg = plugged ? box(pr.w / U, pr.h / U, .2, M(CABLE_COL[id], { metalness: 0 }), px, py, 2.2) : placeholder('port:' + id, pr.w / U, pr.h / U, .15, true, '', 0xf59e0b);
         if (plugged) pg.userData.slot = 'port:' + id; else pg.position.set(px, py, 2.2);
         root.add(pg);
+        if (!plugged) { const hd = box(.9, .5, .5, M(CABLE_COL[id], { metalness: 0 }), cx + .8, Math.max(-6.4, cy - 1.0), 1.7); hd.userData.slot = id; root.add(hd); }
       }
       if (WALL_SLOTS.includes(id)) {
         const sx = STRIP.x + SOCKET_X[id], sy = STRIP.y + .55, plugged = S.mains[id];
@@ -209,6 +210,12 @@ function sync(S, isHot, infoSlot) {
         const pg = plugged ? box(1.3, .5, .8, M(CABLE_COL[id], { metalness: 0 }), sx, sy, STRIP.z - .85) : placeholder('outlet:' + id, 1.5, .5, .9, true, '', 0xf59e0b);
         if (plugged) pg.userData.slot = 'outlet:' + id; else pg.position.set(sx, sy, STRIP.z - .9);
         root.add(pg);
+        if (!plugged) {   // loose plug head on the end of the cord: grab it and drag it to the glowing socket
+          const hd = new THREE.Group(); hd.position.set(cx + .5, Math.max(-6.6, cy - 1.2), base + 1.9); hd.userData.slot = id;
+          hd.add(box(1.1, .8, .7, M(0xf8fafc, { metalness: 0 })));
+          hd.add(box(.12, .35, .5, M(0xcbd5e1), -.25, 0, .5)); hd.add(box(.12, .35, .5, M(0xcbd5e1), .25, 0, .5));
+          root.add(hd);
+        }
       }
       if ((id === 'videoGpu' || id === 'videoMobo') && sl.monitor) {
         root.add(cable([V(cx, cy, .2), V(cx - .8, cy - .8, 2.4), V(cx - 1.5, cy - 2.5, 3.5), V(6, -6.5, 3.5), V(MON.x - 5.4, MON.y + .5, MON.z + .5)], CABLE_COL[id], id));
