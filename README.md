@@ -36,3 +36,11 @@ The default view is a 3D scene (Three.js r147, bundled in `lib/`, works offline)
 - **Screwdriver:** hold it on a part. Each screw takes several turns (progress ring, rotating screw head, screwdriver animation). Loosen mode removes screws so parts can be redone.
 - **Cables are dragged:** drag a cable end onto its PSU port or wall socket (tapping also works).
 - **Wall sockets and power:** PC and monitor power cords plug into a wall socket. Press ⏻ POWER OFF and unplug the PC before touching the inside, or the game flags a safety mistake.
+
+## v4 additions
+- **Student profile** (name, class, school, ID) asked on first run; saved on every score.
+- **Score card image:** after each level, 🖼️ Save score card (PNG) or 📋 Copy image. The teacher can also save a **report card** per student.
+- **Teacher dashboard** (level menu): all attempts or by student, filter by class/level/name, export **CSV** (opens in Excel), JSON backup, import student result files, optional PIN. Data lives in the browser (localStorage). To collect a class, each student uses **Export my results** and the teacher imports the files.
+- **Remove tool ↩️** to take out any part (after unscrewing, unplugging and unlocking) so it can be replaced or a step redone.
+- **CPU socket lever** and **RAM clips** must be locked (the cooler needs a locked CPU). RAM sticks are now thin and stand up from the board.
+- **Screws are clicked one at a time**, several clicks each; **thermal paste** can now be applied (empty placeholders no longer block taps).

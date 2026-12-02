@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const U = 40, wx = x => (x - 400) / U, wy = y => (300 - y) / U;       // board px -> world units
-const DEPTH = { mobo: .12, cpu: .15, cooler: 1.1, ram: .5, m2: .08, gpu: 1.5, psu: 2.2, sata: 1.2, atx: .15, cpuPwr: .15, pcie: .15, sataCable: .15, video: .15, pcCord: .15, monCord: .15 };
+const DEPTH = { mobo: .12, cpu: .15, cooler: 1.1, ram: 1.1, m2: .08, gpu: 1.5, psu: 2.2, sata: 1.2, atx: .15, cpuPwr: .15, pcie: .15, sataCable: .15, video: .15, pcCord: .15, monCord: .15 };
 const BASE = { mobo: 0, psu: 0, sata: 0, cpu: .12, cooler: .27, ram: .12, m2: .12, gpu: .12, atx: .12, cpuPwr: .12, pcie: .12, sataCable: 0, video: .12, pcCord: 0, monCord: 0 };
 const CABLE_COL = { atx: 0xeab308, cpuPwr: 0xf97316, pcie: 0xef4444, sataCable: 0x38bdf8, videoGpu: 0xa3e635, videoMobo: 0xa3e635, pcCord: 0xe5e7eb, monCord: 0x9ca3af };
 const STRIP = { x: 3.2, y: -7.7, z: 5.4 };                         // wall power strip on the floor in front of the case
@@ -16,7 +16,7 @@ const T = typeof THREE !== 'undefined';
 const bladeMat = T ? new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x000000, roughness: .4 }) : null;
 const ledMat = T ? new THREE.MeshBasicMaterial({ color: 0x475569 }) : null;
 const rgbMat = T ? new THREE.MeshBasicMaterial({ color: 0x64748b }) : null;
-const api = { onPick: null };
+const api = { onPick: null, filter: null };
 
 const M = (c, o = {}) => { const k = c + JSON.stringify(o); return mats[k] || (mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .55, metalness: .25 }, o))); };
 function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z + d / 2); return m; }
@@ -76,7 +76,7 @@ function build(id, p, w, h, S) {
       const X = v => -w / 2 + v / 330 * w, Y = v => h / 2 - v / 400 * h, SX = v => v / 330 * w, SY = v => v / 400 * h;
       g.add(box(w, h, .12, M(0x166534)));
       const dec = (x, y, ww, hh, c) => g.add(box(SX(ww), SY(hh), .03, M(c), X(x) + SX(ww) / 2, Y(y) - SY(hh) / 2, .12));
-      dec(70, 60, 80, 80, 0x052e16); dec(240, 40, 22, 130, 0x052e16); dec(272, 40, 22, 130, 0x052e16); dec(70, 195, 100, 22, 0x052e16);
+      dec(70, 60, 80, 80, 0x052e16); dec(244, 40, 14, 130, 0x052e16); dec(276, 40, 14, 130, 0x052e16); dec(70, 195, 100, 22, 0x052e16);
       dec(15, 268, 300, 10, 0x052e16); dec(302, 175, 22, 64, 0x0f172a); dec(90, 8, 70, 16, 0x0f172a); dec(250, 340, 60, 48, 0x14532d);
       if (power === 'on') g.add(box(SX(300), .05, .05, rgbMat, 0, -h / 2 + .12, .15));
       const l = label(p.tag, SX(150), SY(24), '#bbf7d0'); l.position.set(X(115), Y(372), .16); g.add(l); break;
@@ -91,11 +91,12 @@ function build(id, p, w, h, S) {
       g.add(box(w * .96, h * .96, .04, M(0x0f172a), 0, 0, dz - .02)); g.add(fan(Math.min(w, h) * .38, 0, 0, dz + .04)); break;
     }
     case 'ram': {
-      g.add(box(w, h, .5, M(0x1e3a8a)));
-      for (let i = 0; i < 4; i++) g.add(box(w * .7, h * .13, .05, M(0x0f172a), 0, h * (.33 - i * .2), .5));
-      g.add(box(w, h * .03, .52, M(0xeab308), 0, -h / 2 + h * .015, 0));
-      if (power === 'on') g.add(box(w * .18, h * .9, .06, rgbMat, w * .32, 0, .5));
-      const l = label(p.tag, h * .4, w * .8, '#bfdbfe'); l.rotation.z = -Math.PI / 2; l.position.set(-w * .1, -h * .12, .53); g.add(l); break;
+      g.add(box(w * .5, h, 1.0, M(0x0f3d2e)));                                   // thin green PCB standing up from the board
+      g.add(box(w * .5, h * .94, .1, M(0xeab308), 0, 0, 0));                      // gold contacts
+      g.add(box(w, h * .96, .56, M(0x1e3a8a), 0, 0, .42));                        // heat spreader on the upper half
+      for (let i = 0; i < 4; i++) g.add(box(w * .6, h * .1, .02, M(0x0f172a), 0, h * (.33 - i * .2), .98));
+      if (power === 'on') g.add(box(w * .5, h * .8, .05, rgbMat, 0, 0, .98));
+      const l = label(p.tag, h * .5, w * .8, '#bfdbfe'); l.rotation.z = -Math.PI / 2; l.position.set(0, -h * .1, 1.0); g.add(l); break;
     }
     case 'gpu': {
       g.add(box(w, h, 1.5, M(0x334155))); g.add(box(w * .98, h * .98, .05, M(0x0f172a), 0, 0, 1.5));
@@ -216,10 +217,33 @@ function sync(S, isHot, infoSlot) {
       const g = placeholder(id, d.cat === 'video' ? Math.max(w, .9) : w, d.cat === 'video' ? Math.max(h, .9) : h, Math.max(.15, (DEPTH[d.cat] || .2) * .6), isHot(id), d.label); g.position.set(cx, cy, base); root.add(g);
     }
   });
-  if (sl.cpu && S.pasted && !sl.cooler) { const r = slotRect('cpu', sl), p = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, .03, 14), M(0xe2e8f0)); p.rotation.x = Math.PI / 2; p.position.set(wx(r.x + r.w / 2), wy(r.y + r.h / 2), .32); p.raycast = () => {}; root.add(p); }
+  if (sl.mobo) addLocks(S);
+  if (sl.cpu && S.pasted && !sl.cooler) { const r = slotRect('cpu', sl), p = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .04, 16), M(0xe2e8f0, { metalness: 0 })); p.rotation.x = Math.PI / 2; p.position.set(wx(r.x + r.w / 2), wy(r.y + r.h / 2), .31); p.raycast = () => {}; root.add(p); }
   prev = { ...sl }; dirty = true;
 }
 
+const lockMats = {};
+const lockMat = c => lockMats[c] || (lockMats[c] = new THREE.MeshBasicMaterial({ color: c }));
+const hitMat = T ? new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }) : null;
+function addLocks(S) {
+  const sl = S.slots, cr = slotRect('cpu', sl), w = cr.w / U, h = cr.h / U, cx = wx(cr.x + cr.w / 2), cy = wy(cr.y + cr.h / 2);
+  const up = !!sl.cpu && !S.locks.cpu, lv = new THREE.Group();
+  lv.position.set(cx + w / 2 + .32, cy - h / 2, .3); lv.rotation.x = up ? 1.2 : 0;
+  const col = lockMat(up ? 0xf59e0b : 0x22c55e);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, h, 8), col); bar.position.y = h / 2; bar.raycast = () => {}; lv.add(bar);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), col); knob.position.y = h; knob.raycast = () => {}; lv.add(knob);
+  if (sl.cpu) { const hit = new THREE.Mesh(new THREE.BoxGeometry(1.0, h + .8, 1.0), hitMat); hit.position.set(0, h / 2, .2); lv.add(hit); lv.userData.slot = 'lock:cpu'; }
+  root.add(lv);
+  ['ram1', 'ram2'].forEach(k => {
+    const r = slotRect(k, sl), rw = r.w / U, rh = r.h / U, rx = wx(r.x + r.w / 2), ry = wy(r.y + r.h / 2), has = !!sl[k], open = !has || !S.locks[k];
+    [-1, 1].forEach(end => {
+      const g = new THREE.Group(); g.position.set(rx, ry + end * (rh / 2 + .13), .45); g.rotation.x = open ? end * .75 : 0;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(rw + .28, .26, .6), lockMat(!has ? 0x64748b : open ? 0xf59e0b : 0x22c55e)); m.raycast = () => {}; g.add(m);
+      if (has) { const hit = new THREE.Mesh(new THREE.BoxGeometry(rw + .9, .9, 1.0), hitMat); g.add(hit); g.userData.slot = 'lock:' + k; }
+      root.add(g);
+    });
+  });
+}
 function fit() {
   if (!ok) return;
   const w = host.clientWidth || 1, h = host.clientHeight || 1, asp = w / h, t = Math.tan(cam.fov * Math.PI / 360);
@@ -293,7 +317,7 @@ api.pick = function (cx, cy) {
   if (!ok) return null;
   const r = R.domElement.getBoundingClientRect(), v = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1));
   const rc = new THREE.Raycaster(); rc.setFromCamera(v, cam);
-  for (const h of rc.intersectObjects(root.children, true)) { let o = h.object; while (o && !o.userData.slot) o = o.parent; if (o) return o.userData.slot; }
+  for (const h of rc.intersectObjects(root.children, true)) { let o = h.object; while (o && !o.userData.slot) o = o.parent; if (o && (!api.filter || api.filter(o.userData.slot))) return o.userData.slot; }
   return null;
 };
 function proj(v) { const r = R.domElement.getBoundingClientRect(), p = v.clone().project(cam); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; }
@@ -301,6 +325,11 @@ api.slotScreen = id => {
   if (!ok) return null;
   const o = root.children.find(c => c.userData.slot === id && c.isGroup) || root.children.find(c => c.userData.slot === id);
   return o ? proj(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())) : null;
+};
+api.nearestScrew = (x, y, maxPx) => {
+  if (!ok) return null; let best = null, bd = maxPx;
+  Object.keys(screwWorld).forEach(k => { const p = proj(screwWorld[k]), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; const [id, i] = k.split(':'); best = { id, i: +i }; } });
+  return best;
 };
 api.screwScreen = (id, i) => { const v = screwWorld[id + ':' + i]; return ok && v ? proj(v) : null; };
 api.setVisible = v => { visible = v; if (v) requestAnimationFrame(() => { if (placed && touched) fit(); else { resetCamera(); placed = host.clientHeight > 50; } dirty = true; }); };

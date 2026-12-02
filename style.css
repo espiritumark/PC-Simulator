@@ -63,8 +63,8 @@ main{flex:1;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 
 /* modal / menu */
-#modal,#menu,#help{position:fixed;inset:0;background:#020617cc;display:flex;align-items:center;justify-content:center;padding:12px;z-index:60;overflow:auto}
-#modal[hidden],#menu[hidden],#help[hidden]{display:none}
+#modal,#menu,#help,#teacher,#profile{position:fixed;inset:0;background:#020617cc;display:flex;align-items:center;justify-content:center;padding:12px;z-index:60;overflow:auto}
+#modal[hidden],#menu[hidden],#help[hidden],#teacher[hidden],#profile[hidden]{display:none}
 .dlg{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:560px;width:100%;max-height:100%;overflow:auto}
 .dlg h2{margin:0 0 8px}
 .term{background:#020617;border-radius:10px;padding:10px;font:13px/1.6 ui-monospace,Consolas,monospace;min-height:120px}
@@ -132,3 +132,19 @@ main{flex:1;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:
 #driver.on{display:block;animation:drv .34s ease-in-out infinite}
 @keyframes drv{0%{transform:translate(0,-6px) rotate(-28deg)}50%{transform:translate(0,2px) rotate(28deg)}100%{transform:translate(0,-6px) rotate(-28deg)}}
 #btnPower.off{background:var(--bad);box-shadow:0 4px 0 #991b1b}#btnPower.off:active{box-shadow:0 1px 0 #991b1b}
+
+/* v4: levers, clips, profile, teacher dashboard */
+.lever line{stroke:var(--good)}.lever circle{fill:var(--good)}.lever.up line{stroke:var(--warn)}.lever.up circle{fill:var(--warn)}.lever[data-slot]{cursor:pointer}.lever.hot{animation:pulse 1s infinite}
+.clip rect:last-child{fill:#64748b}.clip.shut rect:last-child{fill:var(--good)}.clip.open[data-slot] rect:last-child{fill:var(--warn)}.clip[data-slot]{cursor:pointer}.clip.hot{animation:pulse 1s infinite}
+#teacher{z-index:66}#profile{z-index:67}
+.dlg.wide{max-width:1050px}
+.who{color:var(--acc);font-weight:700;margin:4px 0 8px}.menuBtns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.menuBtns .btn{margin:0}
+.fld{display:block;margin:10px 0;font-weight:600;font-size:13px;color:var(--mut)}.fld input{display:block;width:100%;margin-top:4px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.chips span{background:var(--bg);padding:6px 12px;border-radius:10px;font-size:13px}.chips b{color:var(--warn)}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 14px}.tabs button.on{background:var(--acc);color:#0f172a;font-weight:700}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.filters select,.filters input{padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit}.filters input{flex:1;min-width:160px}
+.tblwrap{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.tbl{border-collapse:collapse;width:100%;font-size:13px}.tbl th{position:sticky;top:0;background:var(--panel2);text-align:left;padding:8px;white-space:nowrap}.tbl td{padding:7px 8px;border-top:1px solid var(--line);white-space:nowrap}.tbl tr:hover td{background:#ffffff08}
+.mini{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:2px 8px}
+.actionsRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.actionsRow .btn{margin:6px 6px 0 0}
+@media print{body>*:not(#teacher){display:none!important}#teacher{position:static;background:#fff;color:#000}.xbtn,.actionsRow,.filters,.tabs{display:none}}

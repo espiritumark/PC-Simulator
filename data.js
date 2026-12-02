@@ -97,8 +97,8 @@ const SLOTS = {
   sataCable: { cat: 'sataCable', label: 'SATA CABLE', abs: { x: 620, y: 145, w: 130, h: 22 }, req: ['sata', 'psu', 'mobo'] },
   cpu:       { cat: 'cpu', label: 'CPU', loc: { x: 70, y: 60, w: 80, h: 80 }, req: ['mobo'] },
   cooler:    { cat: 'cooler', label: 'COOLER', loc: { x: 50, y: 40, w: 120, h: 120 }, req: ['cpu'] },
-  ram1:      { cat: 'ram', label: 'RAM', loc: { x: 240, y: 40, w: 22, h: 130 }, req: ['mobo'] },
-  ram2:      { cat: 'ram', label: 'RAM', loc: { x: 272, y: 40, w: 22, h: 130 }, req: ['mobo'] },
+  ram1:      { cat: 'ram', label: 'RAM', loc: { x: 244, y: 40, w: 14, h: 130 }, req: ['mobo'] },
+  ram2:      { cat: 'ram', label: 'RAM', loc: { x: 276, y: 40, w: 14, h: 130 }, req: ['mobo'] },
   m2:        { cat: 'm2', label: 'M.2', loc: { x: 70, y: 195, w: 100, h: 22 }, req: ['mobo'] },
   gpu:       { cat: 'gpu', label: 'GPU SLOT', loc: { x: 15, y: 250, w: 300, h: 48 }, req: ['mobo'] },
   atx:       { cat: 'atx', label: '24-PIN', loc: { x: 302, y: 175, w: 22, h: 64 }, req: ['mobo', 'psu'] },
@@ -157,6 +157,7 @@ function powerDraw(slots) {
 
 
 /* ---- Manual assembly state: screws, PSU-end plugs, thermal paste, PSU fan direction ---- */
+const LOCKS = ['cpu', 'ram1', 'ram2'];                               // CPU socket lever, RAM clips
 const TURNS = 3;                                                   // turns needed to fully tighten one screw
 const WALL_SLOTS = ['pcCord', 'monCord'];                           // cords that plug into the wall socket
 const OUTLET_PANEL = { x: 385, y: 490, w: 195, h: 72 };
@@ -172,7 +173,7 @@ function fullCtx(slots) {
   const plugs = {}, screws = {};
   PORT_SLOTS.forEach(k => { if (slots[k]) plugs[k] = true; });
   Object.keys(SCREWS).forEach(k => { if (slots[k]) screws[k] = SCREWS[k]; });
-  return { plugs, screws, pasted: !!slots.cpu, orient: { psu: psuNeed(slots) }, mains: { pcCord: !!slots.pcCord, monCord: !!slots.monCord } };
+  return { plugs, screws, pasted: !!slots.cpu, orient: { psu: psuNeed(slots) }, mains: { pcCord: !!slots.pcCord, monCord: !!slots.monCord }, locks: { cpu: !!slots.cpu, ram1: !!slots.ram1, ram2: !!slots.ram2 } };
 }
 const allScrewed = (slots, screws) => Object.keys(SCREWS).every(k => !slots[k] || (screws[k] || 0) >= SCREWS[k]);
 const allPlugged = (slots, plugs) => PORT_SLOTS.every(k => !slots[k] || plugs[k]);
@@ -201,6 +202,7 @@ function diagnose(slots, ctx) {
   else add('Power supply', true);
   const c = g('cpu');
   if (!c) add('Processor', false, 'No CPU detected', 'The motherboard cannot start without a processor. Expect fans to spin but no picture and a long beep.', 2);
+  else if (!(ctx.locks || {}).cpu) add('Processor', false, 'CPU not locked in', 'The socket lever is still up, so the CPU is only resting in the socket and its pins are not making contact. Press the lever down and hook it under the clip.', 2)
   else if (!slots.cpuPwr) add('Processor', false, 'CPU has no power', 'The CPU power cable (8-pin) is missing. The board powers up but will not start.', 2);
   else if (half('cpuPwr')) add('Processor', false, 'CPU power cable only half connected', 'The CPU cable is on the board but not plugged into the PSU.', 2);
   else add('Processor', true);
@@ -213,6 +215,7 @@ function diagnose(slots, ctx) {
   } else add('Cooling', null);
   const rams = ['ram1', 'ram2'].filter(k => slots[k]).length;
   if (!rams) add('Memory', false, 'No RAM detected', 'The PC needs memory to start. Repeating beeps are the classic "no RAM" signal.', 4);
+  else if (['ram1', 'ram2'].some(k => slots[k] && !(ctx.locks || {})[k])) add('Memory', false, 'RAM not seated', 'A memory stick is only resting in its slot. Push it down firmly until the clips at both ends click shut.', 4);
   else add('Memory', true);
   const gp = g('gpu'), mon = g('monitor');
   if (gp && gp.spec.cable && !slots.pcie) add('Display', false, 'Graphics card has no power', 'The graphics card needs its PCIe power cable. Without it there is no picture.', 5);
@@ -316,6 +319,7 @@ const DEFAULT_REQ = (slots, st) => [
   { t: 'Case + motherboard installed', ok: !!(slots.case && slots.mobo) },
   { t: 'CPU + thermal paste + cooler', ok: !!(slots.cpu && slots.cooler && st.pasted) },
   { t: 'Memory + storage installed', ok: !!((slots.ram1 || slots.ram2) && (slots.m2 || slots.sata)) },
+  { t: 'CPU lever and RAM clips locked', ok: LOCKS.every(k => !slots[k] || (st.locks || {})[k]) && !!(slots.cpu && (slots.ram1 || slots.ram2)) },
   { t: 'PSU installed and cables plugged in at both ends', ok: !!(slots.psu && slots.atx && slots.cpuPwr) && allPlugged(slots, st.plugs) },
   { t: 'All parts screwed down', ok: Object.keys(slots).length > 1 && allScrewed(slots, st.screws) },
   { t: 'Monitor connected (video + power cable)', ok: !!(slots.monitor && (slots.videoGpu || slots.videoMobo) && slots.monCord) },
@@ -371,7 +375,8 @@ const LEVELS = [
       () => ({ pre: { ...without(FULL_A, 'videoGpu'), videoMobo: 'cab-hdmi' }, pool: [] }),
       () => ({ pre: { ...FULL_A, psu: 'psu-450' }, pool: [], patch: c => { c.orient.psu = 'up'; } }),
       () => ({ pre: FULL_A, pool: [], patch: c => { c.mains.pcCord = false; } }),
-      () => ({ pre: FULL_A, pool: [], patch: c => { c.mains.monCord = false; } })
+      () => ({ pre: FULL_A, pool: [], patch: c => { c.mains.monCord = false; } }),
+      () => ({ pre: FULL_A, pool: [], patch: c => { c.locks.ram1 = false; } })
     ])(), req: BOOT_ONLY },
   { id: 7, icon: '🧹', title: 'Teardown', mode: 'teardown', par: 480, after: 6, strapOn: false,
     desc: 'Safely disassemble a working PC. Strap on, unplug and unscrew, then remove parts in the right order.',
@@ -424,7 +429,8 @@ const LEVELS = [
       () => ({ pre: { ...R_FULL_A, psu: 'r-psu-atx-450' }, pool: [], patch: c => { c.orient.psu = 'up'; } }),
       () => ({ pre: { ...without(R_FULL_A, 'videoGpu'), videoMobo: 'cab-hdmi' }, pool: [] }),
       () => ({ pre: R_FULL_A, pool: [], patch: c => { c.mains.pcCord = false; } }),
-      () => ({ pre: R_FULL_A, pool: [], patch: c => { c.mains.monCord = false; } })
+      () => ({ pre: R_FULL_A, pool: [], patch: c => { c.mains.monCord = false; } }),
+      () => ({ pre: R_FULL_A, pool: [], patch: c => { c.locks.ram2 = false; } })
     ])(), req: BOOT_ONLY },
   { id: 15, icon: '🧪', title: 'Real Sandbox', mode: 'sandbox', real: true, par: 0, desc: 'Every real part unlocked, with prices. Try any combination.',
     setup: () => ({ pool: [...realIds(() => true), ...EXTRAS] }), req: (s, st) => [{ t: `Total cost ≈ $${spent(s)}`, ok: true }, bootItem(st)] }
@@ -441,4 +447,4 @@ const BADGES = {
 };
 const RANKS = [[0, 'Newbie'], [150, 'Apprentice'], [400, 'Technician'], [800, 'Engineer'], [1300, 'Master Builder']];
 
-if (typeof module !== 'undefined') module.exports = { TURNS, WALL_SLOTS, outletRect, PARTS, SLOTS, LEVELS, FULL_A, FULL_B, R_FULL_A, R_FULL_B, SCREWS, PORT_SLOTS, fitProblem, diagnose, dependents, slotRect, portRect, powerDraw, fullCtx, spent, ramGB };
+if (typeof module !== 'undefined') module.exports = { LOCKS, TURNS, WALL_SLOTS, outletRect, PARTS, SLOTS, LEVELS, FULL_A, FULL_B, R_FULL_A, R_FULL_B, SCREWS, PORT_SLOTS, fitProblem, diagnose, dependents, slotRect, portRect, powerDraw, fullCtx, spent, ramGB };
